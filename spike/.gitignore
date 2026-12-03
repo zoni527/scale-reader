@@ -1,0 +1,8 @@
+# Project environment created by uv
+.venv/
+
+# Downloaded photos and true weights: health data, never commit
+data/
+
+# Secrets (also covered by the repo root .gitignore)
+.env

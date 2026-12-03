@@ -1,0 +1,14 @@
+[project]
+name = "spike"
+version = "0.1.0"
+description = "Spike: compare backends for reading the scale display from photos"
+authors = [
+    { name = "Johnny Varila" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "pillow>=13.0.0",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
+

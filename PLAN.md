@@ -49,6 +49,8 @@
             - Tuned once for this scale's display, might be good enough as the main backend
     - Fall back from gpu-host only after the photo has been pending for N hours (e.g. 6)
     - Datetime: from EXIF (Immich asset metadata), not OCR
+        - Use `fileCreatedAt` or EXIF `dateTimeOriginal` (with offset) for UTC. Immich's
+          `localDateTime` is local wall-clock time even though it ends in `Z`
 5. Save weight reading to database
     - Postgres, own container in the worker VM (Immich's Postgres stays Immich's)
     - Each reading stores: asset id, measured_at (UTC), weight, backend/model, status
@@ -83,6 +85,20 @@
 - Run ~20–30 real scale photos through each backend (gpu-host VLM, small VLM on the 970,
   ssocr) and compare accuracy
 - Check that Ollama runs on the GTX 970
+- Code in `spike/` (uv project, Python 3.13, runs on gpu-host), done in stages:
+    1. Connect to Immich with an API key (`check_immich.py`) ✅
+    2. Download originals + upright copies to `data/`, create `data/truth.csv` for true weights
+    3. Backend: gpu-host Ollama (vision models available: gemma4:26b/31b, qwen3.8:27b)
+    4. Backend: ssocr (crop + tune to this scale's display)
+    5. Backend: GTX 970 (needs Ollama in media-vm first)
+    6. Comparison: correct / wrong / unreadable and time per backend
+
+# Status (2026-12-03)
+- Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
+  (Open Camera saves there), spike stage 1 works
+- Next: take 20–30 varied test photos (lighting, angle, different readings), write spike stage 2
+- immich-vm setup leftovers to confirm: guest agent, account password, Tailscale,
+  added to the "Nightly to PBS" job and a test backup, ML turned off in Immich admin
 
 # Still open
 - (nothing at the moment)

@@ -88,6 +88,9 @@
 - Code in `spike/` (uv project, Python 3.13, runs on gpu-host), done in stages:
     1. Connect to Immich with an API key (`check_immich.py`) ✅
     2. Download originals + upright copies to `data/`, create `data/truth.csv` for true weights
+        - True weight is written in each photo's description in the Immich web UI (e.g. `78.4`),
+          the script reads it from `exifInfo.description` and flags photos without one
+        - Also print `fileCreatedAt` next to `localDateTime` to confirm the UTC handling
     3. Backend: gpu-host Ollama (vision models available: gemma4:26b/31b, qwen3.8:27b)
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Backend: GTX 970 (needs Ollama in media-vm first)
@@ -96,7 +99,8 @@
 # Status (2026-12-03)
 - Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
   (Open Camera saves there), spike stage 1 works
-- Next: take 20–30 varied test photos (lighting, angle, different readings), write spike stage 2
+- Next: take 20–30 varied test photos (lighting, angle, different readings), write the true
+  weight in each photo's Immich description, then write spike stage 2
 - immich-vm setup leftovers to confirm: guest agent, account password, Tailscale,
   added to the "Nightly to PBS" job and a test backup, ML turned off in Immich admin
 

@@ -14,10 +14,11 @@
 1. Take photo of the scale's display with the phone
     - Add it to a "Weight" album on the phone
 2. Sync with Immich to proxmox
-    - New VM on proxmox (VMID 104, Immich in Docker + weight worker)
+    - New VM immich-vm on proxmox (VMID 104, Immich in Docker + weight worker)
+        - Created with infra/create_vm.sh (Ubuntu cloud image + cloud-init)
         - 6 GiB RAM, 2 cores, 100 GB disk, Ubuntu Server 26.04, q35, no GPU
         - Guest agent enabled + qemu-guest-agent installed (clean backups with Postgres)
-        - Static 10.0.0.104 + Tailscale
+        - Static 10.0.0.156 + Tailscale
         - Immich machine learning off at first, turn on for automatic detection later
           (locally, or remote on gpu-host)
     - Storage: the VM's own disk in local-lvm (Samsung 2 TB SSD, ~4% used)

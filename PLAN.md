@@ -115,6 +115,14 @@
         - Reachable from the tailnet at http://gpu-host:11434 (checked from laptop 2026-12-04)
         - Vision models: qwen3.8:27b, gemma4:26b/31b. `ollama show gemma4:26b` lists `vision`
           even though /api/tags doesn't, so trust `ollama show` (stage 3 sends a real image anyway)
+        - Smoke test 2026-12-04 (2 photos × 3 models × 1024 px / full size): 11/12 correct
+            - The miss: qwen3.8:27b at full size answered `1079` for 107.9. Accept only answers
+              shaped like `\d{2,3}\.\d` (scale always shows one decimal), anything else is unreadable
+            - Downscale to 1024 px: qwen's image tokens scale with size (796 vs 4043 tokens, 2 s vs 8 s),
+              gemma4 uses a fixed 295 tokens either way
+            - Model load 13–35 s on first use, then 1.5–3 s per photo. Worker: quick reachability
+              check on `/api/version`, generous timeout (≥ 60 s) on the actual request
+            - gemma4:26b fastest and 4/4 correct, first candidate for the main model
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Comparison: correct / wrong / unreadable and time per backend
 

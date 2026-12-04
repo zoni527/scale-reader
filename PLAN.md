@@ -101,7 +101,10 @@
         - Photos are a mix of EXIF orientation 1 and 6, so the upright copies are needed
         - Scale display is small in the frame, with reflections on the glass: ssocr will need a crop.
           Scale is marked "Max. 150 kg, d=100g" (always one decimal)
-    3. Backend: gpu-host Ollama (vision models available: gemma4:26b/31b, qwen3.8:27b)
+    3. Backend: gpu-host Ollama
+        - Reachable from the tailnet at http://gpu-host:11434 (checked from laptop 2026-12-04)
+        - Vision models: qwen3.8:27b, gemma4:26b/31b. `ollama show gemma4:26b` lists `vision`
+          even though /api/tags doesn't, so trust `ollama show` (stage 3 sends a real image anyway)
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Backend: GTX 970 (needs Ollama in media-vm first)
     6. Comparison: correct / wrong / unreadable and time per backend
@@ -112,9 +115,10 @@
 - Test set so far: 10 photos from 2 mornings (106.9–108.2 kg)
 - Next: grow the test set to 20–30 varied photos (lighting, angle, different days), rerun
   `fetch_photos.py`, then spike stage 3 (gpu-host Ollama)
-- immich-vm setup leftovers to confirm: guest agent, account password,
-  added to the "Nightly to PBS" job and a test backup, ML turned off in Immich admin
-  (Tailscale confirmed 2026-12-04)
+- immich-vm setup leftovers to confirm: account password, Immich's own DB dumps
+  (Administration → Settings → Backup)
+    - Confirmed 2026-12-04: Tailscale, guest agent (in the VM + `qm agent 104 ping`),
+      real DB password, no ML container, in "Nightly to PBS" with nightly backups on PBS-Storage
 
 # Still open
 - (nothing at the moment)

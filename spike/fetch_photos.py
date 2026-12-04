@@ -58,12 +58,20 @@ def list_assets() -> list[dict]:
     return assets
 
 
+# A description of "???" marks a photo whose display shows no number (blank,
+# off, unreadable) on purpose: the right answer for a backend is "unreadable"
+NO_NUMBER = "???"
+
+
 # Step 2: the true weight is typed into each photo's description in Immich.
-# Returns (weight, None) on success, or (None, reason) so the photo can be flagged.
-def parse_weight(description: str | None) -> tuple[float | None, str | None]:
+# Returns (weight, None) on success, (NO_NUMBER, None) for a "???" photo,
+# or (None, reason) so the photo can be flagged.
+def parse_weight(description: str | None) -> tuple[float | str | None, str | None]:
     text = (description or "").strip()
     if not text:
         return None, "no description"
+    if text == NO_NUMBER:
+        return NO_NUMBER, None
     text = text.removesuffix("kg").strip().replace(",", ".")  # "107,9 kg" -> "107.9"
     try:
         weight = float(text)
@@ -174,7 +182,8 @@ for asset in assets:
         "asset_id": asset["id"],
         "file_name": asset["originalFileName"],
         "taken_at_utc": taken.strftime("%Y-%m-%dT%H:%M:%SZ"),  # sorts correctly as text
-        "true_weight": "" if weight is None else weight,  # blank = flagged, not scored
+        # blank = flagged, not scored; "???" = no number, backend should say unreadable
+        "true_weight": "" if weight is None else weight,
         "upright": UPRIGHT_DIR.joinpath(f"{original.stem}.jpg").relative_to(DATA_DIR),
     })
     off = seconds_off(asset, taken)
@@ -189,6 +198,10 @@ print(f"Made {uprighted} new upright copies in {UPRIGHT_DIR}")
 if rows:
     write_truth(rows)
     print(f"Wrote {len(rows)} rows to {TRUTH_CSV}")
-print(f"{len(assets) - len(flagged)} with a true weight, {len(flagged)} flagged")
+no_number = sum(row["true_weight"] == NO_NUMBER for row in rows)
+print(
+    f"{len(assets) - len(flagged) - no_number} with a true weight,"
+    f" {no_number} with no number ({NO_NUMBER}), {len(flagged)} flagged"
+)
 for name, problem in flagged:
     print(f"  FIX IN IMMICH: {name}: {problem}")

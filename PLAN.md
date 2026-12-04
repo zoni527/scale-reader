@@ -105,6 +105,8 @@
     2. Download originals + upright copies to `data/`, create `data/truth.csv` for true weights
        (`fetch_photos.py`) ✅
         - True weight is written in each photo's description in the Immich web UI (e.g. `78.4`),
+          or `???` for a photo of a display with no number (scored as correct only if the backend
+          says unreadable),
           the script reads it from `exifInfo.description` and flags photos without one
         - UTC handling checked against `fileModifiedAt`: all within 1 s (see Datetime above)
         - Rerunnable: only new photos are downloaded, truth.csv is rewritten from Immich each time
@@ -123,6 +125,13 @@
             - Model load 13–35 s on first use, then 1.5–3 s per photo. Worker: quick reachability
               check on `/api/version`, generous timeout (≥ 60 s) on the actual request
             - gemma4:26b fastest and 4/4 correct, first candidate for the main model
+        - Second check 2026-12-04 (6 evening photos at 1024 px, prompt allows answering `NONE`, incl. one
+          very blurry photo and one blank display tagged `???`):
+            - gemma4:26b 6/6 (blank → NONE, blurry one read right), ~1.1 s per photo
+            - gemma4:31b 5/6: answered NONE on a clear 108.0, ~2 s per photo
+            - qwen3.8:27b 4/6: `82.0` (blurry) and `10.0` (dropped digit) for 108.0. Both pass the
+              `\d{2,3}\.\d` shape check, so the plausibility check has to catch those
+            - All three said NONE for the blank display, none made up a number
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Comparison: correct / wrong / unreadable and time per backend
 

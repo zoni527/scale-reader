@@ -4,7 +4,8 @@
 - Immich is initially only for weight photos, maybe later a secondary backup next to Google Photos
 - Start with a manual "Weight" album, upgrade to automatic detection later
 - Hosting: new VM for Immich + worker (option B), Jellyfin VM (media-vm) stays separate
-- Inference: fallback order gpu-host (WSL) → GTX 970 in media-vm → CPU on proxmox
+- Inference: fallback order gpu-host (WSL) → ssocr on CPU in the worker VM
+  (GTX 970 dropped 2026-12-04: no vision model fits, see step 4)
 - Scale display shows only the weight
 - Storage: Postgres (own instance, not Immich's), graphs in Grafana (container in worker VM to start)
 - Processed photos are archived in Immich, not deleted
@@ -42,11 +43,21 @@
             - Reached over the tailnet (gpu-host is a tailnet node)
             - Ollama must listen beyond localhost (`OLLAMA_HOST=0.0.0.0` or the tailnet IP)
             - Worker VM runs Tailscale itself, like nas and media-vm
-        2. Ollama container in media-vm (GTX 970, 4 GB VRAM → small 2–4B vision model)
-            - Shares the GPU with Jellyfin inside the VM
-            - Verify Ollama still supports Maxwell (compute 5.2)
-        3. ssocr (seven-segment OCR) on CPU in the worker VM
+        2. ssocr (seven-segment OCR) on CPU in the worker VM
             - Tuned once for this scale's display, might be good enough as the main backend
+        - Dropped (2026-12-04): Ollama on the GTX 970 in media-vm (4 GB VRAM)
+            - Shares the GPU with Jellyfin inside the VM
+            - Maxwell (compute 5.2) checked 2026-12-04 with Ollama 0.40.21: the CUDA 13 runner skips
+              it, the bundled CUDA 12 runner picks it up (3.9 GiB available). Will break when Ollama
+              drops its CUDA 12 runner: pin the Ollama version, or try its Vulkan backend then
+            - VRAM limit is the image encoder, not the model: qwen3-vl:2b (1.8 GB, 100% GPU) fails,
+              its encoder reserves 4.7 GB and Ollama upscales images to ≥ 1 MP, then segfaults.
+            - gemma3:4b (fixed 896×896 input) fails too: Ollama fills the GPU with layers, then the
+              1.1 GB image encoder can't fit and it crashes. With `num_gpu: 12` it runs, but 70% on
+              media-vm's 2 CPU cores and no answer after 5 minutes for one photo
+            - Conclusion (2026-12-04): no usable vision model on the 970 with Ollama
+            - Could come back with a bigger GPU in proxmox, or a vision model on CPU on proxmox
+              (4 cores, minutes per photo would still be fine for this pipeline)
     - Fall back from gpu-host only after the photo has been pending for N hours (e.g. 6)
     - Datetime: from EXIF (Immich asset metadata), not OCR
         - Open Camera on the phone writes no timezone offset (Immich `exifInfo.timeZone` is null), so
@@ -87,9 +98,8 @@
           then originals can be deleted
 
 # To test first (spike)
-- Run ~20–30 real scale photos through each backend (gpu-host VLM, small VLM on the 970,
-  ssocr) and compare accuracy
-- Check that Ollama runs on the GTX 970
+- Run ~20–30 real scale photos through each backend (gpu-host VLM, ssocr) and compare accuracy
+- ~~Check that Ollama runs on the GTX 970~~ checked, dropped (see step 4)
 - Code in `spike/` (uv project, Python 3.13, runs on gpu-host), done in stages:
     1. Connect to Immich with an API key (`check_immich.py`) ✅
     2. Download originals + upright copies to `data/`, create `data/truth.csv` for true weights
@@ -106,8 +116,7 @@
         - Vision models: qwen3.8:27b, gemma4:26b/31b. `ollama show gemma4:26b` lists `vision`
           even though /api/tags doesn't, so trust `ollama show` (stage 3 sends a real image anyway)
     4. Backend: ssocr (crop + tune to this scale's display)
-    5. Backend: GTX 970 (needs Ollama in media-vm first)
-    6. Comparison: correct / wrong / unreadable and time per backend
+    5. Comparison: correct / wrong / unreadable and time per backend
 
 # Status (2026-12-04)
 - Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
@@ -137,7 +146,7 @@
 
 ## Future: meal photo tracking
 - Reusable as is: phone → Immich sync, polling worker and its queue,
-  gpu-host → GTX 970 → CPU fallback order, Postgres, Grafana
+  gpu-host → CPU fallback order, Postgres, Grafana
     - Meals would mostly be another filter, another "read the photo" step and another table
 - Harder:
     - Detection: meal photos vary far more than one scale display, so a "Meals" album or

@@ -49,8 +49,13 @@
             - Tuned once for this scale's display, might be good enough as the main backend
     - Fall back from gpu-host only after the photo has been pending for N hours (e.g. 6)
     - Datetime: from EXIF (Immich asset metadata), not OCR
-        - Use `fileCreatedAt` or EXIF `dateTimeOriginal` (with offset) for UTC. Immich's
-          `localDateTime` is local wall-clock time even though it ends in `Z`
+        - Open Camera on the phone writes no timezone offset (Immich `exifInfo.timeZone` is null), so
+          Immich treats the wall-clock time as UTC: `localDateTime`, `fileCreatedAt` and
+          `dateTimeOriginal` all show Helsinki time with a misleading `Z` / `+00:00`
+          (checked 2026-12-04: photo at 10:08 local, all three say 10:08Z)
+        - So: take `localDateTime`, treat it as Europe/Helsinki wall-clock time and convert to UTC
+          with zoneinfo (handles DST). If `exifInfo.timeZone` is ever set, use that zone instead
+        - Not `fileModifiedAt`: it is real UTC today, but changes if the file is ever edited
 5. Save weight reading to database
     - Postgres, own container in the worker VM (Immich's Postgres stays Immich's)
     - Each reading stores: asset id, measured_at (UTC), weight, backend/model, status
@@ -88,21 +93,28 @@
 - Code in `spike/` (uv project, Python 3.13, runs on gpu-host), done in stages:
     1. Connect to Immich with an API key (`check_immich.py`) ✅
     2. Download originals + upright copies to `data/`, create `data/truth.csv` for true weights
+       (`fetch_photos.py`) ✅
         - True weight is written in each photo's description in the Immich web UI (e.g. `78.4`),
           the script reads it from `exifInfo.description` and flags photos without one
-        - Also print `fileCreatedAt` next to `localDateTime` to confirm the UTC handling
+        - UTC handling checked against `fileModifiedAt`: all within 1 s (see Datetime above)
+        - Rerunnable: only new photos are downloaded, truth.csv is rewritten from Immich each time
+        - Photos are a mix of EXIF orientation 1 and 6, so the upright copies are needed
+        - Scale display is small in the frame, with reflections on the glass: ssocr will need a crop.
+          Scale is marked "Max. 150 kg, d=100g" (always one decimal)
     3. Backend: gpu-host Ollama (vision models available: gemma4:26b/31b, qwen3.8:27b)
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Backend: GTX 970 (needs Ollama in media-vm first)
     6. Comparison: correct / wrong / unreadable and time per backend
 
-# Status (2026-12-03)
+# Status (2026-12-04)
 - Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
-  (Open Camera saves there), spike stage 1 works
-- Next: take 20–30 varied test photos (lighting, angle, different readings), write the true
-  weight in each photo's Immich description, then write spike stage 2
-- immich-vm setup leftovers to confirm: guest agent, account password, Tailscale,
+  (Open Camera saves there), spike stages 1–2 work (also from laptop, own API key)
+- Test set so far: 10 photos from 2 mornings (106.9–108.2 kg)
+- Next: grow the test set to 20–30 varied photos (lighting, angle, different days), rerun
+  `fetch_photos.py`, then spike stage 3 (gpu-host Ollama)
+- immich-vm setup leftovers to confirm: guest agent, account password,
   added to the "Nightly to PBS" job and a test backup, ML turned off in Immich admin
+  (Tailscale confirmed 2026-12-04)
 
 # Still open
 - (nothing at the moment)

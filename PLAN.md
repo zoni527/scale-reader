@@ -132,15 +132,32 @@
             - qwen3.8:27b 4/6: `82.0` (blurry) and `10.0` (dropped digit) for 108.0. Both pass the
               `\d{2,3}\.\d` shape check, so the plausibility check has to catch those
             - All three said NONE for the blank display, none made up a number
+        - Full run 2026-12-07 (`read_ollama.py`, 34 photos: sideways, tilted 30–45°, ghosted/shaky,
+          blurry, socks, clothed/backpack 114.4 and 120.5, 2 blank displays):
+            - gemma4:26b 34/34, ~1.0 s per photo
+            - gemma4:31b 34/34, ~1.9 s
+            - qwen3.8:27b 30/34: `18.8` and `108.5` for 108.3, `10.8` for 110.8 (dropped digit),
+              NONE on the blurry 108.0. `108.5` passes both the shape and plausibility checks:
+              the dangerous kind of miss
+            - Photos with the phone pointing at the floor sometimes get the wrong EXIF orientation
+              (the "upright" copy is sideways: 12-07 08:27:13, 09:05:37). gemma reads them anyway,
+              ssocr will need to try rotations
+            - Request must send `"think": false` and a small `num_predict` (16): with thinking on,
+              gemma4:26b once ran 298 s on a blurry photo and answered nothing
+            - Unload each model before the next (`keep_alive: 0`): with 26b still loaded, 31b
+              spilled to the CPU and ran 5× slower
+            - Decision candidate: gemma4:26b as the main model. Two models agreeing (26b + 31b)
+              could replace a doubtful status, at ~3 s per photo
     4. Backend: ssocr (crop + tune to this scale's display)
     5. Comparison: correct / wrong / unreadable and time per backend
 
-# Status (2026-12-04)
+# Status (2026-12-07)
 - Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
-  (Open Camera saves there), spike stages 1–2 work (also from laptop, own API key)
-- Test set so far: 10 photos from 2 mornings (106.9–108.2 kg)
-- Next: grow the test set to 20–30 varied photos (lighting, angle, different days), rerun
-  `fetch_photos.py`, then spike stage 3 (gpu-host Ollama)
+  (Open Camera saves there), spike stages 1–3 work (also from laptop, own API key)
+- Test set: 34 photos over 5 days (106.9–120.5 kg incl. clothed/backpack, 2 blank displays)
+    - Still thin on: dim light, strong glare, different people / far-off weights, more blank
+      or mid-measurement (blinking) displays
+- Next: spike stage 4 (ssocr), then decide whether ssocr is needed at all as a fallback
 - immich-vm setup leftovers to confirm: account password, Immich's own DB dumps
   (Administration → Settings → Backup)
     - Confirmed 2026-12-04: Tailscale, guest agent (in the VM + `qm agent 104 ping`),

@@ -1,0 +1,47 @@
+# Caddy: HTTPS in front of Immich and the weight stack on immich-vm.
+# Its own stack, because it serves both. Config in ./Caddyfile.
+#
+# On immich-vm, from /srv/caddy:  docker compose up -d
+# After editing the Caddyfile:  docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+name: caddy
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    ports:
+      - "80:80"          # only redirects to https
+      - "443:443"
+      - "443:443/udp"    # HTTP/3
+      - "3000:3000"
+      - "8080:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and Caddy's state, kept across restarts
+      - caddy-data:/data
+      - caddy-config:/config
+      # Caddy asks the VM's Tailscale for the immich-vm.example.ts.net certificate
+      - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
+    # Joins the apps' own networks, so it reaches them by name (immich-server,
+    # grafana, review) without either app publishing a port
+    networks:
+      - immich
+      - weight
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  immich:
+    name: immich_default
+    external: true
+  weight:
+    name: weight_default
+    external: true
+
+volumes:
+  caddy-data:
+  caddy-config:

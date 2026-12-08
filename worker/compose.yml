@@ -73,9 +73,7 @@ services:
       TZ: Europe/Helsinki
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    ports:
-      # Reached over the tailnet at immich-vm.example.ts.net:8080
-      - "8080:8080"
+    # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:8080
     logging:
       driver: json-file
       options:
@@ -89,6 +87,8 @@ services:
       db:
         condition: service_healthy
     environment:
+      # The address people use (through Caddy), for Grafana's own links and redirects
+      GF_SERVER_ROOT_URL: https://immich-vm.example.ts.net:3000/
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
       # Read by the data source file in grafana/provisioning/datasources/
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set GRAFANA_DB_PASSWORD in .env}
@@ -103,9 +103,7 @@ services:
       # Data source and dashboards come from files in git, read-only
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
-    ports:
-      # Like Immich's 2283: reached over the tailnet at immich-vm.example.ts.net:3000
-      - "3000:3000"
+    # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:3000
     logging:
       driver: json-file
       options:

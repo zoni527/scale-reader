@@ -1,0 +1,30 @@
+# HTTPS for everything on immich-vm, with Tailscale's certificate for its tailnet name
+# (same setup as media-vm). One port per service: no app needs sub-path support.
+#
+#   https://immich-vm.example.ts.net        Immich
+#   https://immich-vm.example.ts.net:3000   Grafana
+#   https://immich-vm.example.ts.net:8080   weight review page
+#
+# A new service = one more block here and its port in compose.yml.
+
+(tailscale_tls) {
+	tls {
+		get_certificate tailscale
+	}
+}
+
+immich-vm.example.ts.net {
+	import tailscale_tls
+	# No upload size limit in Caddy, so large phone videos go through to Immich
+	reverse_proxy immich-server:2283
+}
+
+immich-vm.example.ts.net:3000 {
+	import tailscale_tls
+	reverse_proxy grafana:3000
+}
+
+immich-vm.example.ts.net:8080 {
+	import tailscale_tls
+	reverse_proxy review:8080
+}

@@ -139,7 +139,7 @@ dashboard = {
     "templating": {"list": [{
         "name": "review_url", "type": "constant", "hide": 2,
         "label": "Review page address",
-        "query": "http://immich-vm.example.ts.net:8080",
+        "query": "https://immich-vm.example.ts.net:8080",
     }]},
     "annotations": {"list": []},
     "panels": panels,

@@ -270,6 +270,16 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
 - Grafana and the review page are built (see Built). Moving Grafana to its own VM later = copy
   its compose service + volume, point the data source at Postgres over the tailnet
 
+### Other model backends (idea, 2026-12-08)
+- Ollama-specific: `ollama_available()` (`/api/version`) and `ask()` (`/api/generate` with
+  `think: false`, `num_predict`) in read.py, plus the setting names. Everything else is
+  backend-neutral
+- Way to open it up: the OpenAI-compatible `/v1/chat/completions` (Ollama serves it too).
+  Check that thinking can be switched off there, and re-run the test set for accuracy
+- Cloud models see the photos: HTTPS only protects them in transit. Private options: a model
+  self-hosted on a rented GPU over Tailscale, or a confidential-computing service
+- Not built: the coupling is small and in one place, easy for someone to adapt
+
 ### Future: meal photo tracking
 - Reusable as is: phone → Immich sync, polling worker and its queue,
   gpu-host Ollama, Postgres, Grafana

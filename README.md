@@ -79,6 +79,12 @@ a larger gemma also 34/34 at half the speed, qwen 30/34, and classic seven-segme
   readings can run up to 2 kg higher.
 - Immich as a full phone backup, with scale photos found automatically by Immich's image
   search instead of a dedicated album.
+- Other model backends. The Ollama-specific code is about 30 lines in `worker/read.py`;
+  the OpenAI-compatible chat API would cover most local servers and cloud providers with
+  one code path. A cloud model sees the photos (encryption only protects them in transit),
+  so the private options are a model self-hosted on a rented GPU, reached over Tailscale,
+  or a confidential-computing service. Any new model should first be checked against the
+  test photos (`spike/read_ollama.py`).
 - Meal photo tracking on the same pipeline: another filter, another reading step and
   another table (sketched in the development log).
 

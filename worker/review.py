@@ -11,6 +11,7 @@ Immich on its next round once a reading is accepted or rejected.
 Run: uv run review.py   (http://localhost:8080)
 """
 
+import hmac
 import logging
 import os
 import re
@@ -93,40 +94,50 @@ def photo(asset_id: str):
     return Response(image, mimetype="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
+# Token for the phone notification buttons (Home Assistant calls /api/... with it).
+# Not set: the API is off.
+API_TOKEN = os.environ.get("REVIEW_API_TOKEN", "")
+
+
 # A form on another website could make your browser post here while you're on the
 # tailnet. Browsers say where a form came from (Origin), so only same-site posts count.
+# The API is the exception: it proves itself with the token instead.
 @app.before_request
 def same_site_posts_only():
-    if request.method == "POST":
+    if request.method == "POST" and not request.path.startswith("/api/"):
         origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
         if urlsplit(origin).netloc != request.host:
             abort(403)
 
 
-@app.post("/r/<asset_id>")
-def decide(asset_id: str):
-    asset_id = valid_id(asset_id)
-    action = request.form.get("action")
-    note = (request.form.get("note") or "").strip()[:500] or None
-    typed = (request.form.get("corrected_kg") or "").strip()
+class Refused(Exception):
+    """The decision can't be applied; the message says why, for the person."""
 
+
+# The one place a decision is checked and saved, for the form and the API alike.
+# Returns a short description of what was done.
+def apply_decision(asset_id: str, action: str, typed: str, note: str | None,
+                   only_if_doubtful: bool = False) -> str:
     with connect() as conn:
-        row = conn.execute("select weight_kg from readings where asset_id = %s", (asset_id,)).fetchone()
+        row = conn.execute(
+            "select weight_kg, status from readings where asset_id = %s", (asset_id,)).fetchone()
         if row is None:
             abort(404)
-        model_weight = row[0]
+        model_weight, current = row
+        if only_if_doubtful and current != "doubtful":
+            raise Refused(f"Already {current}, nothing changed")
 
         if action == "accept":
             if model_weight is None:
-                return back(asset_id, "Nothing to accept: the model couldn't read this photo. "
-                                      "Type the right weight and use Correct.")
+                raise Refused("Nothing to accept: the model couldn't read this photo. "
+                              "Type the right weight and use Correct.")
             status, corrected = "accepted", None
         elif action == "correct":
             if not TYPED_WEIGHT.fullmatch(typed):
-                return back(asset_id, f"Not a weight: {typed!r}. Type it like 107.9")
+                raise Refused(f"Not a weight: {typed!r}. Type it like 107.9")
             corrected = Decimal(typed.replace(",", "."))
             if not check.MIN_KG <= corrected <= check.MAX_KG:
-                return back(asset_id, f"{corrected} kg is outside {check.MIN_KG}-{check.MAX_KG} kg")
+                raise Refused(f"{corrected} kg is outside {check.MIN_KG}-{check.MAX_KG} kg")
             status = "accepted"
         elif action == "reject":
             status, corrected = "rejected", None
@@ -144,13 +155,43 @@ def decide(asset_id: str):
         conn.commit()
     log.info("%s %s -> %s%s%s", asset_id, action, status,
              f", {corrected} kg" if corrected is not None else "", f", note: {note}" if note else "")
-
-    done = {"accept": "Accepted", "correct": f"Corrected to {corrected} kg",
+    return {"accept": "Accepted", "correct": f"Corrected to {corrected} kg",
             "reject": "Rejected"}[action]
-    # Back to where the form was: the list, or the single reading
-    if request.form.get("from") == "single":
-        return redirect(url_for("one", asset_id=asset_id, message=done))
-    return redirect(url_for("index", message=done))
+
+
+@app.post("/r/<asset_id>")
+def decide(asset_id: str):
+    asset_id = valid_id(asset_id)
+    try:
+        done = apply_decision(
+            asset_id,
+            request.form.get("action", ""),
+            (request.form.get("corrected_kg") or "").strip(),
+            (request.form.get("note") or "").strip()[:500] or None,
+        )
+    except Refused as refused:
+        return back(asset_id, str(refused))
+    return back(asset_id, done)
+
+
+# For the notification buttons: POST /api/readings/<id>  {"action": "accept" | "reject"}
+# with "Authorization: Bearer <REVIEW_API_TOKEN>". Only changes readings that are still
+# doubtful, so an old notification can't undo a decision made on the page.
+@app.post("/api/readings/<asset_id>")
+def api_decide(asset_id: str):
+    given = request.headers.get("Authorization", "").removeprefix("Bearer ")
+    if not API_TOKEN or not hmac.compare_digest(given.encode(), API_TOKEN.encode()):
+        abort(401)
+    body = request.get_json(silent=True) or {}
+    action = body.get("action")
+    if action not in ("accept", "reject"):
+        abort(400)
+    note = (str(body.get("note") or "").strip()[:500]) or None
+    try:
+        done = apply_decision(valid_id(asset_id), action, "", note, only_if_doubtful=True)
+    except Refused as refused:
+        return {"ok": False, "message": str(refused)}, 409
+    return {"ok": True, "message": done}
 
 
 def back(asset_id: str, message: str):

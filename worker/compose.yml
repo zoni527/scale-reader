@@ -69,6 +69,8 @@ services:
       REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?set REVIEW_DB_PASSWORD in .env}
       IMMICH_URL: http://immich-server:2283
       IMMICH_API_KEY: ${IMMICH_API_KEY:?set IMMICH_API_KEY in .env}
+      # For the phone notification buttons (Home Assistant sends it); empty = API off
+      REVIEW_API_TOKEN: ${REVIEW_API_TOKEN:-}
       TZ: Europe/Helsinki
     networks: [default, immich]
     # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:8080

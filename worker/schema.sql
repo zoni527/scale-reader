@@ -42,6 +42,9 @@ alter table readings add column if not exists archived_at timestamptz;
 alter table readings add column if not exists review_note text;
 alter table readings add column if not exists reviewed_at timestamptz;
 
+-- Added in step 9: when the phone notification for a doubtful reading was sent
+alter table readings add column if not exists notified_at timestamptz;
+
 -- The two questions the worker keeps asking: "what is still pending?" and
 -- "what was accepted lately?" (the plausibility check's reference)
 create index if not exists readings_status_taken_at on readings (status, taken_at);

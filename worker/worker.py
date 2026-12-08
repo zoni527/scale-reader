@@ -4,6 +4,7 @@
     read      pending photos -> weight, via gpu-host    (read.py)
     check     read photos -> 'accepted' / 'doubtful'    (check.py)
     archive   settled photos -> Immich archive          (archive.py)
+    notify    doubtful readings -> phone, via HA        (notify.py)
 
 Each round is safe to repeat and to interrupt: everything it has done is in the
 database, so a restart carries on where it stopped.
@@ -25,6 +26,7 @@ import archive
 import check
 import db
 import discover
+import notify
 import read
 
 # Minutes between rounds. A round with nothing to do takes about a second.
@@ -40,12 +42,13 @@ def one_round() -> None:
         done = read.read_pending(conn)
         checked = check.check_read(conn)
         archived = archive.archive_settled(conn)
+        notified = notify.notify_doubtful(conn)
         pending = conn.execute(
             "select count(*) from readings where status = 'pending'"
         ).fetchone()[0]
-    if new or done or checked or archived:
-        log.info("new %d, read %d, checked %d, archived %d, still pending %d",
-                 len(new), done, checked, archived, pending)
+    if new or done or checked or archived or notified:
+        log.info("new %d, read %d, checked %d, archived %d, notified %d, still pending %d",
+                 len(new), done, checked, archived, notified, pending)
 
 
 def main() -> None:

@@ -118,10 +118,16 @@
         - Review page (https://immich-vm.example.ts.net:8080, `review.py`): photo, what was read,
           why it was flagged; Accept / Correct to [kg] / Reject with an optional note. Works for
           accepted readings too ("Last 14 days" list)
-        - Still to do: Home Assistant phone notification with Approve / Reject buttons
-            - Button press → HA automation → MQTT message (or a call to the review page)
-              → status accepted / rejected
-            - Notification includes the reading, the reference value and a link to the review page
+        - Phone notification through Home Assistant (`notify.py`, built 2026-12-08), once per
+          doubtful reading: photo, reading, reason, buttons Accept / Reject / Review
+            - Worker → HA REST API (long-lived token) → notify.mobile_app_phone. No MQTT: REST both
+              ways needed nothing new exposed
+            - Button → HA automation → rest_command → review page API (`/api/readings/<id>`,
+              bearer token) → status accepted / rejected, note "from phone notification"
+            - The API only changes readings that are still doubtful (409 otherwise), so an old
+              notification can't undo a decision made on the page; HA then says it wasn't saved
+            - HA config on ha-host (secrets.yaml, configuration.yaml, automations.yaml): copy in
+              `homeassistant/weight_review.yaml`
 6. Archive image
     - Archive in Immich (hidden from timeline, kept for fixing misreads) (`archive.py`)
         - Only accepted and rejected photos. Doubtful ones stay on the timeline until decided,
@@ -205,7 +211,7 @@
 Everything runs on immich-vm in Docker. Code and config in this folder, deployed with rsync scripts.
 
 - `worker/` → /srv/weight (`./deploy.sh`, `--env` also copies .env)
-    - `worker`: the loop, every 10 min: discover → read → check → archive (`worker.py`)
+    - `worker`: the loop, every 10 min: discover → read → check → archive → notify (`worker.py`)
     - `db`: Postgres 19, data in a Docker volume, only reachable from immich-vm (127.0.0.1:5432)
     - `review`: review page, same image, own database user `reviewer` that may only change
       status, corrected_kg, review_note and reviewed_at; refuses form posts from other sites
@@ -223,7 +229,9 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
 - Immich API key for the worker: asset.read, asset.download, asset.update (archive),
   asset.view (previews on the review page). The spike keeps its own read-only key
 - Backups: the whole VM, nightly to PBS (includes both Postgres volumes)
-- Checked end to end 2026-12-08: phone photo 11:35:25 → read 109.2 → accepted → archived by 11:36
+- Checked end to end 2026-12-08: phone photo 11:35:25 → read 109.2 → accepted → archived by 11:36.
+  Notification buttons checked the same day: Reject on a settled reading → 409 → "not saved" reply
+- Home Assistant (ha-host) at http://ha-host.example.ts.net, the worker's token in worker/.env
 
 # Status (2026-12-08)
 - Real tracking running. 36 readings so far (the spike's photos + new ones), 9 reviewed by hand,
@@ -235,7 +243,6 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
       real DB password, no ML container, in "Nightly to PBS" with nightly backups on PBS-Storage
 
 # Still open
-- Home Assistant Approve / Reject notification for doubtful readings (step 5)
 - Tune the plausibility settings after a month of real data
 - Grafana trend from comparable readings (e.g. first reading of each morning) once there are
   evening photos too; for now the 7-day average over all accepted readings

@@ -1,0 +1,47 @@
+# Home Assistant side of the weight notifications (ha-host, ~/.docker/homeassistant/).
+# A copy for reference: HA's config isn't deployed from this repo. Added 2026-12-08.
+#
+# The worker (worker/notify.py) sends each doubtful reading to notify.mobile_app_phone with
+# buttons whose action ids are WEIGHT_ACCEPT_<asset id> / WEIGHT_REJECT_<asset id>.
+# A button press fires mobile_app_notification_action; the automation below passes the
+# decision to the review page's API, clears the notification, and says so if it failed
+# (e.g. the reading was already decided on the review page: 409).
+
+# --- secrets.yaml (same token as REVIEW_API_TOKEN in worker/.env) ---
+# weight_review_auth: "Bearer <REVIEW_API_TOKEN>"
+
+# --- configuration.yaml ---
+rest_command:
+  weight_review:
+    url: "https://immich-vm.example.ts.net:8080/api/readings/{{ asset_id }}"
+    method: post
+    headers:
+      authorization: !secret weight_review_auth
+    content_type: application/json
+    payload: '{"action": "{{ decision }}", "note": "from phone notification"}'
+
+# --- automations.yaml ---
+- id: weight_review_notification_action
+  alias: Weight reading decided from phone notification
+  mode: queued
+  triggers:
+    - trigger: event
+      event_type: mobile_app_notification_action
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.event.data.action.startswith('WEIGHT_') }}"
+  actions:
+    - variables:
+        decision: "{{ trigger.event.data.action.split('_')[1] | lower }}"
+        asset_id: "{{ trigger.event.data.action.split('_')[2] }}"
+    - action: rest_command.weight_review
+      data: { decision: "{{ decision }}", asset_id: "{{ asset_id }}" }
+      response_variable: result
+    - action: notify.mobile_app_phone
+      data: { message: clear_notification, data: { tag: "weight-{{ asset_id }}" } }
+    - if: "{{ result.status != 200 }}"
+      then:
+        - action: notify.mobile_app_phone
+          data:
+            title: Weight decision not saved
+            message: "{{ result.content.message if result.content is mapping else result.status }}"

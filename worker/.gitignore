@@ -3,3 +3,6 @@
 
 # Secrets (also covered by the repo root .gitignore)
 .env
+
+# Python bytecode cache
+__pycache__/

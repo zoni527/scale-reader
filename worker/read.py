@@ -9,6 +9,7 @@ Run directly to try it: uv run read.py
 
 import base64
 import io
+import logging
 import os
 import re
 
@@ -35,6 +36,8 @@ PROMPT = (
 )
 # The scale always shows one decimal (d=100g). Anything else is treated as unreadable
 WEIGHT_SHAPE = re.compile(r"\d{2,3}\.\d")
+
+log = logging.getLogger("worker.read")
 
 
 class OllamaUnreachable(Exception):
@@ -94,10 +97,6 @@ def parse(raw: str) -> float | None:
 
 # Reads every unread pending photo, oldest first. Returns how many were read.
 def read_pending(conn: psycopg.Connection) -> int:
-    if not ollama_available():
-        print(f"Ollama not reachable at {OLLAMA_URL}, photos stay pending")
-        return 0
-
     todo = conn.execute(
         """
         select asset_id::text from readings
@@ -105,6 +104,11 @@ def read_pending(conn: psycopg.Connection) -> int:
         order by taken_at
         """
     ).fetchall()
+    if not todo:
+        return 0  # nothing to read: don't bother gpu-host
+    if not ollama_available():
+        log.info("Ollama not reachable at %s, %d photos wait", OLLAMA_URL, len(todo))
+        return 0
 
     done = 0
     for (asset_id,) in todo:
@@ -113,7 +117,7 @@ def read_pending(conn: psycopg.Connection) -> int:
         except OllamaUnreachable:
             # gpu-host went away mid-run (shut down, sleep): not this photo's fault,
             # so don't count it as an attempt. The rest waits for the next run.
-            print("Ollama went away, stopping; the rest stays pending")
+            log.warning("Ollama went away, stopping; the rest stays pending")
             break
         except Exception as error:  # timeout, HTTP error, broken image, ...
             failed(conn, asset_id, error)
@@ -149,10 +153,11 @@ def failed(conn: psycopg.Connection, asset_id: str, error: Exception) -> None:
             (f"could not be read after {attempts} attempts", asset_id),
         )
     conn.commit()
-    print(f"  {asset_id}: attempt {attempts} failed: {message}")
+    log.warning("%s: attempt %d failed: %s", asset_id, attempts, message)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     with db.connect() as conn:
         db.init_schema(conn)
         print(f"Read {read_pending(conn)} photos with {MODEL}")

@@ -55,6 +55,17 @@ def download_original(asset_id: str) -> bytes:
     return response.content
 
 
+# Moves photos to Immich's archive: hidden from the timeline, still kept and
+# searchable. Needs the asset.update permission on the API key.
+def archive(asset_ids: list[str]) -> None:
+    response = session.put(
+        f"{IMMICH_URL}/api/assets",
+        json={"ids": asset_ids, "visibility": "archive"},
+        timeout=30,
+    )
+    response.raise_for_status()
+
+
 # When the photo was taken, in real UTC (same as the spike, see PLAN.md step 4).
 # Immich's localDateTime is the wall-clock time on the phone, but ends in a
 # misleading "Z". Drop the Z, say which zone that wall-clock time was in, and

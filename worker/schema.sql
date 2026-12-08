@@ -33,6 +33,10 @@ create table if not exists readings (
     last_error    text
 );
 
+-- Added in step 5: when the photo was archived in Immich (null = still on the timeline).
+-- "add column if not exists" also updates tables created before this line existed.
+alter table readings add column if not exists archived_at timestamptz;
+
 -- The two questions the worker keeps asking: "what is still pending?" and
 -- "what was accepted lately?" (the plausibility check's reference)
 create index if not exists readings_status_taken_at on readings (status, taken_at);

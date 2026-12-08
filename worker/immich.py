@@ -55,6 +55,16 @@ def download_original(asset_id: str) -> bytes:
     return response.content
 
 
+# Immich's preview image (JPEG, ~1440 px, already turned the right way up), for the
+# review page. Needs the asset.view permission on the API key.
+def preview(asset_id: str) -> bytes:
+    response = session.get(
+        f"{IMMICH_URL}/api/assets/{asset_id}/thumbnail", params={"size": "preview"}, timeout=30
+    )
+    response.raise_for_status()
+    return response.content
+
+
 # Moves photos to Immich's archive: hidden from the timeline, still kept and
 # searchable. Needs the asset.update permission on the API key.
 def archive(asset_ids: list[str]) -> None:

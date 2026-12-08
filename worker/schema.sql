@@ -37,6 +37,11 @@ create table if not exists readings (
 -- "add column if not exists" also updates tables created before this line existed.
 alter table readings add column if not exists archived_at timestamptz;
 
+-- Added in step 8: what a human decided on the review page, and when. Kept apart
+-- from `reason`, so both the worker's flag and the human's decision stay visible.
+alter table readings add column if not exists review_note text;
+alter table readings add column if not exists reviewed_at timestamptz;
+
 -- The two questions the worker keeps asking: "what is still pending?" and
 -- "what was accepted lately?" (the plausibility check's reference)
 create index if not exists readings_status_taken_at on readings (status, taken_at);

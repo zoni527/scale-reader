@@ -54,6 +54,34 @@ services:
         max-size: 10m
         max-file: "3"
 
+  review:
+    # Same image as the worker, different program: the review page (review.py)
+    build: .
+    command: ["/app/.venv/bin/python", "review.py"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      worker:
+        condition: service_started  # the worker creates the reviewer database user
+    # Only what the page needs: not the worker's database password, not Grafana's
+    environment:
+      POSTGRES_HOST: db
+      REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?set REVIEW_DB_PASSWORD in .env}
+      IMMICH_URL: http://host.docker.internal:2283
+      IMMICH_API_KEY: ${IMMICH_API_KEY:?set IMMICH_API_KEY in .env}
+      TZ: Europe/Helsinki
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Reached over the tailnet at immich-vm.example.ts.net:8080
+      - "8080:8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   grafana:
     image: grafana/grafana:13.1.0
     restart: unless-stopped

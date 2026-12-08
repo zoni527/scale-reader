@@ -12,6 +12,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
 COPY *.py schema.sql ./
+COPY templates/ templates/
 
 # Don't run as root inside the container
 RUN useradd --system --no-create-home worker

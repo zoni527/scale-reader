@@ -16,11 +16,11 @@
   "templating": {
     "list": [
       {
-        "name": "immich_url",
+        "name": "review_url",
         "type": "constant",
         "hide": 2,
-        "label": "Immich address for photo links",
-        "query": "http://immich-vm.example.ts.net:2283"
+        "label": "Review page address",
+        "query": "http://immich-vm.example.ts.net:8080"
       }
     ]
   },
@@ -240,7 +240,14 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "#fbb315"
-          }
+          },
+          "links": [
+            {
+              "title": "Open the review page",
+              "url": "${review_url}/",
+              "targetBlank": true
+            }
+          ]
         },
         "overrides": []
       }
@@ -399,7 +406,7 @@
       "id": 6,
       "type": "table",
       "title": "Needs a look",
-      "description": "Doubtful readings, newest first. Click the photo link to see it in Immich",
+      "description": "Doubtful readings, newest first. Review opens the reading with its photo, to accept, correct or reject it",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "weight-pg"
@@ -420,7 +427,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "select taken_at as \"Taken\", weight_kg as \"Read (kg)\", reason as \"Why\", '${immich_url}/photos/' || asset_id as \"Photo\" from readings where status = 'doubtful' order by taken_at desc"
+          "rawSql": "select taken_at as \"Taken\", weight_kg as \"Read (kg)\", reason as \"Why\", '${review_url}/r/' || asset_id as \"Review\" from readings where status = 'doubtful' order by taken_at desc"
         }
       ],
       "options": {
@@ -472,7 +479,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Photo"
+              "options": "Review"
             },
             "properties": [
               {
@@ -483,7 +490,7 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Open in Immich",
+                    "title": "Review this reading",
                     "url": "${__value.raw}",
                     "targetBlank": true
                   }
@@ -497,7 +504,7 @@
                     "options": {
                       "pattern": ".*",
                       "result": {
-                        "text": "Open in Immich"
+                        "text": "Review"
                       }
                     }
                   }

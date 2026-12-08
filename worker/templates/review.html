@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if single %}Reading {{ single.taken_at | local }}{% else %}Weight review{% endif %}</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111217; --card: #181b1f; --line: #2c3036;
+    --text: #efefef; --muted: #9c9c9c;
+    --accent: #338ced; --warning: #fbb315; --good: #0aac23; --critical: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 12px; color: var(--muted); font-weight: 600; }
+  a { color: var(--accent); }
+  .message { background: var(--card); border-left: 4px solid var(--accent);
+             padding: 10px 14px; border-radius: 4px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+          margin-bottom: 20px; overflow: hidden; }
+  .card img { display: block; width: 100%; max-height: 420px; object-fit: contain; background: #000; }
+  .body { padding: 14px 16px 16px; }
+  .when { color: var(--muted); font-size: .9rem; }
+  .weight { font-size: 2rem; font-weight: 600; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .weight small { font-size: 1rem; color: var(--muted); font-weight: 400; }
+  .was { text-decoration: line-through; color: var(--muted); font-size: 1rem; margin-left: 8px; }
+  .reason, .note { font-size: .95rem; margin: 6px 0; }
+  .status { display: inline-block; font-size: .8rem; font-weight: 600; padding: 2px 8px;
+            border-radius: 10px; border: 1px solid currentColor; }
+  .status.doubtful { color: var(--warning); }
+  .status.accepted { color: var(--good); }
+  .status.rejected { color: var(--critical); }
+  .status.pending { color: var(--muted); }
+  form { margin-top: 14px; display: grid; gap: 10px; }
+  label { font-size: .85rem; color: var(--muted); display: grid; gap: 4px; }
+  input[type=text] { width: 100%; padding: 10px; font-size: 1rem; color: var(--text);
+                     background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+  .row label { flex: 1 1 140px; }
+  button { padding: 10px 16px; font-size: 1rem; font-weight: 600; border-radius: 6px;
+           border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  button.accept { border-color: var(--good); }
+  button.reject { border-color: var(--critical); }
+  button.correct { border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+{% macro card(r, origin) %}
+<section class="card" id="{{ r.asset_id }}">
+  <a href="{{ url_for('photo', asset_id=r.asset_id) }}" target="_blank">
+    <img src="{{ url_for('photo', asset_id=r.asset_id) }}" alt="Scale photo taken {{ r.taken_at | local }}" loading="lazy">
+  </a>
+  <div class="body">
+    <div class="when">{{ r.taken_at | local }} · <span class="status {{ r.status }}">{{ r.status }}</span></div>
+    <div class="weight">
+      {% if r.corrected_kg is not none %}
+        {{ r.corrected_kg }} <small>kg, corrected</small>
+        {% if r.weight_kg is not none %}<span class="was">{{ r.weight_kg }}</span>{% endif %}
+      {% elif r.weight_kg is not none %}
+        {{ r.weight_kg }} <small>kg, read by {{ r.model }}</small>
+      {% else %}
+        – <small>unreadable{% if r.raw_answer %} (model said “{{ r.raw_answer }}”){% endif %}</small>
+      {% endif %}
+    </div>
+    {% if r.reason %}<p class="reason">Flagged: {{ r.reason }}</p>{% endif %}
+    {% if r.review_note %}<p class="note">Your note: {{ r.review_note }}</p>{% endif %}
+
+    <form method="post" action="{{ url_for('decide', asset_id=r.asset_id) }}">
+      <input type="hidden" name="from" value="{{ origin }}">
+      <label>Note (optional)
+        <input type="text" name="note" maxlength="500" value="{{ r.review_note or '' }}"
+               placeholder="e.g. backpack on, misread">
+      </label>
+      <div class="row">
+        <label>Right weight (kg)
+          <input type="text" name="corrected_kg" inputmode="decimal" autocomplete="off"
+                 placeholder="{{ r.corrected_kg or r.weight_kg or '107.9' }}">
+        </label>
+        <button class="correct" name="action" value="correct">Correct</button>
+      </div>
+      <div class="row">
+        {% if r.weight_kg is not none %}
+        <button class="accept" name="action" value="accept">Accept {{ r.weight_kg }} kg</button>
+        {% endif %}
+        <button class="reject" name="action" value="reject">Reject</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endmacro %}
+
+{% if single %}
+  <p><a href="{{ url_for('index') }}">← All readings</a></p>
+  {% if message %}<div class="message">{{ message }}</div>{% endif %}
+  {{ card(single, 'single') }}
+{% else %}
+  <h1>Weight review</h1>
+  {% if message %}<div class="message">{{ message }}</div>{% endif %}
+
+  <h2>Needs a look ({{ doubtful | length }})</h2>
+  {% for r in doubtful %}{{ card(r, 'list') }}{% else %}
+    <p class="empty">Nothing waiting. Every reading has been accepted or rejected.</p>
+  {% endfor %}
+
+  <h2>Last {{ recent_days }} days</h2>
+  {% if recent %}
+  <table>
+    <tr><th>Taken</th><th class="num">kg</th><th>Status</th><th></th></tr>
+    {% for r in recent %}
+    <tr>
+      <td>{{ r.taken_at | local }}</td>
+      <td class="num">{{ r.corrected_kg if r.corrected_kg is not none else (r.weight_kg if r.weight_kg is not none else '–') }}{% if r.corrected_kg is not none %}*{% endif %}</td>
+      <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
+      <td><a href="{{ url_for('one', asset_id=r.asset_id) }}">change</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="empty">* corrected by hand</p>
+  {% else %}<p class="empty">No readings in the last {{ recent_days }} days.</p>{% endif %}
+{% endif %}
+
+</main>
+</body>
+</html>

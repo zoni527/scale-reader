@@ -76,7 +76,7 @@ def archive(asset_ids: list[str]) -> None:
     response.raise_for_status()
 
 
-# When the photo was taken, in real UTC (same as the spike, see PLAN.md step 4).
+# When the photo was taken, in real UTC (same as the spike, see docs/development-log.md step 4).
 # Immich's localDateTime is the wall-clock time on the phone, but ends in a
 # misleading "Z". Drop the Z, say which zone that wall-clock time was in, and
 # let zoneinfo convert (it knows when summer time starts and ends).

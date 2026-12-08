@@ -32,6 +32,33 @@ blurry, sideways, blank displays) gemma4:26b read all 34 correctly in about a se
 a larger gemma also 34/34 at half the speed, qwen 30/34, and classic seven-segment OCR
 (ssocr with OpenCV preprocessing) 7/32.
 
+## Design decisions
+
+- **A vision model instead of seven-segment OCR.** On the same 34 photos the model was right
+  every time; OCR needed hand-tuned crops and thresholds that break with new lighting or
+  angles, and still got 7 of 32. Even well tuned it would only fit a fixed phone mount.
+- **No fallback reader.** Hours of delay are fine for weight tracking, so when the GPU
+  machine is off, photos just wait in the queue instead of going to a weaker backend.
+- **The database is the queue, Immich's timeline is the bookmark.** Each photo is one row
+  that moves from `pending` to `accepted` or `doubtful`; read photos are archived in Immich,
+  so the worker only ever lists what still needs work. Restarts and downtime need no
+  special handling.
+- **A plausibility check that loosens with time.** Weight can't change much in a day but
+  can over a month, so the allowed change is `min(2.0 + 0.25 kg × days, 10 kg)` against
+  the median of the last week. It catches misreads that still look like weights, such as
+  a dropped digit (`10.8` for 110.8), and photos taken in clothes or with a backpack. A small
+  misread like `108.5` for 108.3 gets through, which is why the reader's accuracy matters most.
+- **A person as the safety net, not a second model.** Doubtful readings go to your phone
+  with the photo; accepting or rejecting is one tap, a correction one form. The model's own answer is
+  kept next to any correction, so its accuracy stays measurable.
+- **Photo time from EXIF, interpreted carefully.** The camera writes no timezone, and Immich
+  then shows local wall-clock time labelled as UTC; the worker converts it using the home
+  timezone (with daylight saving time) so readings land at the right moment.
+- **Least privilege between parts.** Grafana's database user can only read; the review
+  page's user can only change a reading's decision columns; its button API needs a token
+  and only touches readings that are still undecided. Everything is reachable only over
+  Tailscale, with HTTPS.
+
 ## Layout
 
 | folder | what |
@@ -42,7 +69,17 @@ a larger gemma also 34/34 at half the speed, qwen 30/34, and classic seven-segme
 | `homeassistant/` | the Home Assistant automation and REST command behind the notification buttons |
 | `infra/` | creates the VM on Proxmox (cloud image + cloud-init) |
 | `spike/` | the model and OCR comparison, test-set tools |
-| `PLAN.md` | design decisions, test results and current status in detail |
+| `docs/development-log.md` | the working notes: every decision, test and dead end, as it happened |
+
+## What's next
+
+- Tune the plausibility settings after a month of real data.
+- A trend line from comparable readings (e.g. the first one each morning), since evening
+  readings can run up to 2 kg higher.
+- Immich as a full phone backup, with scale photos found automatically by Immich's image
+  search instead of a dedicated album.
+- Meal photo tracking on the same pipeline: another filter, another reading step and
+  another table (sketched in the development log).
 
 ## Stack
 
@@ -63,5 +100,5 @@ cp caddy/.env.example caddy/.env     # the same two VM names
 ./caddy/deploy.sh                    # HTTPS in front of Immich, Grafana and the review page
 ```
 
-See `PLAN.md` for the full setup, including the Immich API key permissions, and
+See `docs/development-log.md` for the full setup, including the Immich API key permissions, and
 `homeassistant/weight_review.yaml` for the Home Assistant side.

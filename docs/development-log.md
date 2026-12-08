@@ -1,4 +1,9 @@
-# Decisions so far
+# Development log
+
+The working notes kept while building scale-reader, in the order things were decided and
+tested, and kept as written. For the summary, see the README.
+
+## Decisions so far
 - Latency: hours to days is fine. The desktop (and so gpu-host) is on several times a day, so the pipeline is a
   queue that catches up, not real time
 - Immich is initially only for weight photos, maybe later a secondary backup next to Google Photos
@@ -17,7 +22,7 @@
 - Access: HTTPS through Caddy with Tailscale's certificate, one port per service instead of
   sub-paths (Immich can't run under one, and new services shouldn't need special setup)
 
-# Sequence of operations
+## Sequence of operations
 1. Take photo of the scale's display with the phone
     - Add it to a "Weight" album on the phone
 2. Sync with Immich to proxmox
@@ -137,7 +142,7 @@
         - If space ever matters: worker stores a small cropped copy of the display next to the reading,
           then originals can be deleted
 
-# To test first (spike)
+## To test first (spike)
 - Run ~20–30 real scale photos through each backend (gpu-host VLM, ssocr) and compare accuracy
 - ~~Check that Ollama runs on the GTX 970~~ checked, dropped (see step 4)
 - Code in `spike/` (uv project, Python 3.13, runs on gpu-host), done in stages:
@@ -208,7 +213,7 @@
           simply waits for gpu-host
     5. ~~Comparison~~: covered by stages 3 and 4, nothing left to compare
 
-# Built (2026-12-08)
+## Built (2026-12-08)
 Everything runs on immich-vm in Docker. Code and config in this folder, deployed with rsync scripts.
 
 - `worker/` → /srv/weight (`./deploy.sh`, `--env` also copies .env)
@@ -237,7 +242,7 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
   Notification buttons checked the same day: Reject on a settled reading → 409 → "not saved" reply
 - Home Assistant (ha-host) at http://ha-host.example.ts.net, the worker's token in worker/.env
 
-# Status (2026-12-08)
+## Status (2026-12-08)
 - Real tracking running. 36 readings so far (the spike's photos + new ones), 9 reviewed by hand,
   nothing waiting for a look
 - Spike finished: gemma4:26b 35/35 on the test set, ssocr dropped
@@ -246,26 +251,23 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
     - Confirmed 2026-12-04: Tailscale, guest agent (in the VM + `qm agent 104 ping`),
       real DB password, no ML container, in "Nightly to PBS" with nightly backups on PBS-Storage
 
-# Still open
+## Still open
 - Tune the plausibility settings after a month of real data
 - Grafana trend from comparable readings (e.g. first reading of each morning) once there are
   evening photos too; for now the 7-day average over all accepted readings
-- Small leftovers (dev database on gpu-host removed 2026-12-08)
-    - immich-vm still has the placeholder search domain home.example: `qm cloudinit update 104` on
-      proxmox, then restart immich-vm (the worker uses full tailnet names, so it isn't affected)
-    - /srv/immich/.env (Immich's DB password) is readable by every user on immich-vm:
-      `sudo chown user /srv/immich/.env && chmod 600 /srv/immich/.env`
+- Small leftovers: done 2026-12-08 (dev database on gpu-host removed, immich-vm's search
+  domain fixed, /srv/immich/.env readable only by its owner)
 
-# Other possible functionality
+## Other possible functionality
 
-## API?
+### API?
 - CLI server?
 
-## Web UI
+### Web UI
 - Grafana and the review page are built (see Built). Moving Grafana to its own VM later = copy
   its compose service + volume, point the data source at Postgres over the tailnet
 
-## Future: meal photo tracking
+### Future: meal photo tracking
 - Reusable as is: phone → Immich sync, polling worker and its queue,
   gpu-host Ollama, Postgres, Grafana
     - Meals would mostly be another filter, another "read the photo" step and another table
@@ -277,6 +279,6 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
     - Data: less structured output (meal description, food items, estimated amount),
       needs its own table design
 
-## Fixing misreads (the safety net, see Decisions)
+### Fixing misreads (the safety net, see Decisions)
 - Built: the review page (see Built). Needs the original photo, which is why photos are
   archived, not deleted

@@ -1,6 +1,6 @@
 """Step 4: plausibility check. Read photos become 'accepted' or 'doubtful'.
 
-Rules from PLAN.md step 5. Each read photo is compared with the accepted readings
+Rules from docs/development-log.md step 5. Each read photo is compared with the accepted readings
 taken before it, so photos are checked strictly in the order they were taken.
 
 Run directly to try it: uv run check.py
@@ -18,7 +18,7 @@ import db
 import immich
 
 
-# Tunable, in .env if needed (PLAN.md: tune after a month of real data).
+# Tunable, in .env if needed (docs/development-log.md: tune after a month of real data).
 # Decimal, not float: weights are stored as exact one-decimal numbers, and with
 # floats 107.2 - 106.9 is 0.30000000000001, which would fail a "within 0.3" rule.
 def setting(name: str, default: str) -> Decimal:

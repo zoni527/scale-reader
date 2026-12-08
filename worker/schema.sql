@@ -5,7 +5,7 @@
 create table if not exists readings (
     -- Which photo: Immich's asset id (unique, never changes)
     asset_id      uuid primary key,
-    -- When the photo was taken, in real UTC (from EXIF, see PLAN.md step 4)
+    -- When the photo was taken, in real UTC (from EXIF, see docs/development-log.md step 4)
     taken_at      timestamptz not null,
 
     --   pending   waiting to be read (e.g. gpu-host is off)

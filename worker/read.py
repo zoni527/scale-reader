@@ -26,7 +26,7 @@ MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:26b")
 # After this many failed reads of the same photo, give up on it and let a human look
 MAX_ATTEMPTS = 5
 
-# Settings below are the ones the spike measured (PLAN.md, spike stage 3)
+# Settings below are the ones the spike measured (docs/development-log.md, spike stage 3)
 MAX_SIDE = 1024
 PROMPT = (
     "This is a photo of a digital bathroom scale. Read the weight shown on its display, in kg. "

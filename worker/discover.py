@@ -23,7 +23,7 @@ TRACKING_START = (
 
 # Is this photo of the scale? Now: yes, always, because the phone only backs up
 # the Weight album. Later (when Immich backs up everything) this is the one place
-# to change: check the album, or Immich's smart search (PLAN.md step 3).
+# to change: check the album, or Immich's smart search (docs/development-log.md step 3).
 def is_scale_photo(asset: dict) -> bool:
     return True
 

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
 from dotenv import load_dotenv
 
 load_dotenv()  # reads .env in the current folder into os.environ
@@ -33,6 +34,29 @@ def connect() -> psycopg.Connection:
 def init_schema(conn: psycopg.Connection) -> None:
     with conn.transaction():  # all of it or none of it
         conn.execute(SCHEMA.read_text())
+        grafana_role(conn)
+
+
+# Grafana logs in as its own user that can only read. A dashboard query can then
+# never change or delete readings, whatever is typed into it.
+# Skipped when GRAFANA_DB_PASSWORD isn't set.
+def grafana_role(conn: psycopg.Connection) -> None:
+    password = os.environ.get("GRAFANA_DB_PASSWORD")
+    if not password:
+        return
+    conn.execute(
+        """
+        do $$ begin
+            if not exists (select from pg_roles where rolname = 'grafana') then
+                create role grafana login;
+            end if;
+        end $$
+        """
+    )
+    # Set on every start, so changing it in .env and restarting is enough.
+    # A password can't be a normal query parameter here, so it's quoted safely instead
+    conn.execute(sql.SQL("alter role grafana with login password {}").format(sql.Literal(password)))
+    conn.execute("grant select on readings to grafana")
 
 
 if __name__ == "__main__":

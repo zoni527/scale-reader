@@ -1,0 +1,11 @@
+# Grafana loads every dashboard JSON from this folder at start (and checks for changes).
+# The files in git are the source of truth: edits made in the UI are not saved back,
+# so change a dashboard by exporting its JSON into grafana/dashboards/ and deploying.
+apiVersion: 1
+providers:
+  - name: weight
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana-dashboards

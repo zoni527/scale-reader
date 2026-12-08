@@ -1,5 +1,4 @@
 # Weight worker stack: the worker and its own Postgres (Immich's Postgres stays Immich's).
-# Grafana joins this file in step 7.
 #
 # On immich-vm, from /srv/weight:  docker compose up -d --build
 # On gpu-host (development):     docker compose up -d db   (and run the worker with uv)
@@ -39,7 +38,7 @@ services:
       POSTGRES_HOST: db
       # Immich runs on the same VM, reached through the host (see extra_hosts)
       IMMICH_URL: http://host.docker.internal:2283
-      # Full tailnet name: can't be mistaken for a LAN host (home.example is searched first)
+      # Full tailnet name: works whatever search domains the VM has
       OLLAMA_URL: http://gpu-host.example.ts.net:11434
       # Log timestamps in local time. Only the logs: stored times are UTC either way
       TZ: Europe/Helsinki
@@ -55,5 +54,36 @@ services:
         max-size: 10m
         max-file: "3"
 
+  grafana:
+    image: grafana/grafana:13.1.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      # Read by the data source file in grafana/provisioning/datasources/
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set GRAFANA_DB_PASSWORD in .env}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana-dashboards/weight.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      # Grafana's own settings, users and sessions
+      - grafana-data:/var/lib/grafana
+      # Data source and dashboards come from files in git, read-only
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
+    ports:
+      # Like Immich's 2283: reached over the tailnet at immich-vm.example.ts.net:3000
+      - "3000:3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   db-data:
+  grafana-data:

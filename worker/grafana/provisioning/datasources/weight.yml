@@ -1,0 +1,17 @@
+# Grafana reads this at start: the weight database, logged in as the read-only user
+apiVersion: 1
+datasources:
+  - name: Weight
+    uid: weight-pg
+    type: grafana-postgresql-datasource
+    url: db:5432
+    user: grafana
+    isDefault: true
+    editable: false
+    jsonData:
+      database: weight
+      sslmode: disable
+      postgresVersion: 1500
+      timescaledb: false
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD

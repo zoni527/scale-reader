@@ -132,6 +132,9 @@ panels = [
     },
 ]
 
+# The review page's address, for the dashboard's links. deploy.sh passes it from .env
+REVIEW_URL = sys.argv[2] if len(sys.argv) > 2 else "https://server.example.ts.net:8080"
+
 dashboard = {
     "uid": "weight", "title": "Weight", "tags": ["weight"], "timezone": "browser",
     "editable": False, "schemaVersion": 41, "version": 1, "refresh": "",
@@ -139,7 +142,7 @@ dashboard = {
     "templating": {"list": [{
         "name": "review_url", "type": "constant", "hide": 2,
         "label": "Review page address",
-        "query": "https://immich-vm.example.ts.net:8080",
+        "query": REVIEW_URL,
     }]},
     "annotations": {"list": []},
     "panels": panels,

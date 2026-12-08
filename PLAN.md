@@ -217,8 +217,11 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
     - `review`: review page, same image, own database user `reviewer` that may only change
       status, corrected_kg, review_note and reviewed_at; refuses form posts from other sites
     - `grafana`: Grafana 13, database user `grafana` that may only read. Data source and the
-      Weight dashboard come from files in git: edit `grafana/make_dashboard.py`, regenerate
-      `grafana/dashboards/weight.json`, deploy. UI edits aren't saved back
+      Weight dashboard come from files in git: edit `grafana/make_dashboard.py` and deploy
+      (deploy.sh generates `grafana/dashboards/weight.json` with this install's review page
+      address). UI edits aren't saved back
+    - Host names and addresses are settings: `DEPLOY_HOST`, `PUBLIC_HOST`, `OLLAMA_URL`,
+      `HA_URL`, `HA_NOTIFY_SERVICE` in worker/.env, the first two also in caddy/.env
     - Settings and secrets in `worker/.env` (never committed, see `.env.example`)
     - Logs: `docker compose logs worker` (or `review`, `grafana`) in /srv/weight
 - `caddy/` → /srv/caddy (`./deploy.sh` validates the Caddyfile first): HTTPS for everything

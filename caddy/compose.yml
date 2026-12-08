@@ -1,7 +1,7 @@
-# Caddy: HTTPS in front of Immich and the weight stack on immich-vm.
-# Its own stack, because it serves both. Config in ./Caddyfile.
+# Caddy: HTTPS in front of Immich and the weight stack on the VM.
+# Its own stack, because it serves both. Config in ./Caddyfile, settings in ./.env.
 #
-# On immich-vm, from /srv/caddy:  docker compose up -d
+# On the VM, from /srv/caddy:  docker compose up -d
 # After editing the Caddyfile:  docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 name: caddy
@@ -10,6 +10,9 @@ services:
   caddy:
     image: caddy:2.11.9
     restart: unless-stopped
+    environment:
+      # The VM's tailnet name, used by the Caddyfile as {$PUBLIC_HOST}
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}
     ports:
       - "80:80"          # only redirects to https
       - "443:443"
@@ -21,7 +24,7 @@ services:
       # Certificates and Caddy's state, kept across restarts
       - caddy-data:/data
       - caddy-config:/config
-      # Caddy asks the VM's Tailscale for the immich-vm.example.ts.net certificate
+      # Caddy asks the VM's Tailscale for the certificate of its tailnet name
       - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
     # Joins the apps' own networks, so it reaches them by name (immich-server,
     # grafana, review) without either app publishing a port

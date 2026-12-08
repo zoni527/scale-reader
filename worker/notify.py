@@ -20,17 +20,17 @@ import immich
 
 HA_URL = os.environ.get("HA_URL", "").rstrip("/")
 HA_TOKEN = os.environ.get("HA_TOKEN", "")
-# HA's notify service for the phone (Settings → Devices → the phone's Mobile App)
-HA_NOTIFY_SERVICE = os.environ.get("HA_NOTIFY_SERVICE", "mobile_app_phone")
-# Where the phone opens the review page and loads the photo (it's on the tailnet)
-REVIEW_PUBLIC_URL = os.environ.get(
-    "REVIEW_PUBLIC_URL", "https://immich-vm.example.ts.net:8080").rstrip("/")
+# HA's notify service for the phone, e.g. mobile_app_pixel_8 (Developer tools → Actions)
+HA_NOTIFY_SERVICE = os.environ.get("HA_NOTIFY_SERVICE", "")
+# Where the phone opens the review page and loads the photo (it's on the tailnet).
+# compose.yml sets it from PUBLIC_HOST.
+REVIEW_PUBLIC_URL = os.environ.get("REVIEW_PUBLIC_URL", "").rstrip("/")
 
 log = logging.getLogger("worker.notify")
 
 
 def enabled() -> bool:
-    return bool(HA_URL and HA_TOKEN)
+    return bool(HA_URL and HA_TOKEN and HA_NOTIFY_SERVICE and REVIEW_PUBLIC_URL)
 
 
 # The notification for one reading. Action ids carry the decision and the photo:

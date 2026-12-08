@@ -52,14 +52,16 @@ Caddy, Docker Compose, Tailscale, Home Assistant, Proxmox.
 ## Running it
 
 Everything runs on one VM reached over Tailscale; the vision model runs on another
-machine with a GPU.
+machine with a GPU. All addresses, host names and secrets live in two `.env` files,
+which are never committed:
 
 ```sh
-cp worker/.env.example worker/.env      # fill in: Immich API key, passwords, HA token
-./worker/deploy.sh --env                # copy to the VM and start the stack
-./caddy/deploy.sh                       # HTTPS in front of Immich, Grafana, review page
+cp worker/.env.example worker/.env   # VM's SSH and tailnet names, Ollama URL, Immich key,
+                                     # passwords, Home Assistant token and phone
+cp caddy/.env.example caddy/.env     # the same two VM names
+./worker/deploy.sh --env             # copy to the VM, generate the dashboard, start the stack
+./caddy/deploy.sh                    # HTTPS in front of Immich, Grafana and the review page
 ```
 
-Host names, the tailnet and the Immich address are set in `worker/.env`, the deploy scripts,
-`worker/compose.yml` and `caddy/Caddyfile`. See `PLAN.md` for the full setup, including
-the Immich API key permissions and the Home Assistant side.
+See `PLAN.md` for the full setup, including the Immich API key permissions, and
+`homeassistant/weight_review.yaml` for the Home Assistant side.

@@ -38,8 +38,10 @@ services:
       POSTGRES_HOST: db
       # Immich on the same VM, reached by name on Immich's own Docker network
       IMMICH_URL: http://immich-server:2283
-      # Full tailnet name: works whatever search domains the VM has
-      OLLAMA_URL: http://gpu-host.example.ts.net:11434
+      # Full tailnet name (works whatever search domains the VM has), from .env
+      OLLAMA_URL: ${OLLAMA_URL:?set OLLAMA_URL in .env}
+      # The phone opens the review page and loads photos from here (through Caddy)
+      REVIEW_PUBLIC_URL: https://${PUBLIC_HOST:?set PUBLIC_HOST in .env}:8080
       # Log timestamps in local time. Only the logs: stored times are UTC either way
       TZ: Europe/Helsinki
     networks: [default, immich]
@@ -73,7 +75,7 @@ services:
       REVIEW_API_TOKEN: ${REVIEW_API_TOKEN:-}
       TZ: Europe/Helsinki
     networks: [default, immich]
-    # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:8080
+    # No published port: Caddy (../caddy) serves it at https://$PUBLIC_HOST:8080
     logging:
       driver: json-file
       options:
@@ -88,7 +90,7 @@ services:
         condition: service_healthy
     environment:
       # The address people use (through Caddy), for Grafana's own links and redirects
-      GF_SERVER_ROOT_URL: https://immich-vm.example.ts.net:3000/
+      GF_SERVER_ROOT_URL: https://${PUBLIC_HOST:?set PUBLIC_HOST in .env}:3000/
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
       # Read by the data source file in grafana/provisioning/datasources/
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set GRAFANA_DB_PASSWORD in .env}
@@ -103,7 +105,7 @@ services:
       # Data source and dashboards come from files in git, read-only
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana-dashboards:ro
-    # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:3000
+    # No published port: Caddy (../caddy) serves it at https://$PUBLIC_HOST:3000
     logging:
       driver: json-file
       options:

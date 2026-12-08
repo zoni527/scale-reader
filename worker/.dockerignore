@@ -1,0 +1,4 @@
+# Never baked into the image: secrets come from env_file at run time
+.env
+.venv/
+__pycache__/

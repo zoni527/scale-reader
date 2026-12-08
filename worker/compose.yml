@@ -1,8 +1,8 @@
-# Weight worker stack. Step 1: only its own Postgres (Immich's Postgres stays Immich's).
-# The worker and Grafana join this file in later steps.
+# Weight worker stack: the worker and its own Postgres (Immich's Postgres stays Immich's).
+# Grafana joins this file in step 7.
 #
-# Run from this folder: docker compose up -d
-# Same file on gpu-host (development) and immich-vm (for real).
+# On immich-vm, from /srv/weight:  docker compose up -d --build
+# On gpu-host (development):     docker compose up -d db   (and run the worker with uv)
 
 name: weight
 
@@ -19,13 +19,41 @@ services:
       # so the volume is mounted one level up (survives major upgrades)
       - db-data:/var/lib/postgresql
     ports:
-      # Only reachable from this machine, for the worker while it runs outside Docker
+      # Only reachable from the machine itself (psql, or the worker run with uv)
       - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "weight", "-d", "weight"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # These win over .env, which keeps the values for running with uv on gpu-host
+      POSTGRES_HOST: db
+      # Immich runs on the same VM, reached through the host (see extra_hosts)
+      IMMICH_URL: http://host.docker.internal:2283
+      # Full tailnet name: can't be mistaken for a LAN host (home.example is searched first)
+      OLLAMA_URL: http://gpu-host.example.ts.net:11434
+      # Log timestamps in local time. Only the logs: stored times are UTC either way
+      TZ: Europe/Helsinki
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Tailscale's resolver, so "gpu-host" resolves inside the container like it does
+    # on the VM. Service names (db) and public names still work through it.
+    dns:
+      - 100.100.100.100
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   db-data:

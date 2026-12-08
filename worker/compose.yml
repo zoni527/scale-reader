@@ -42,8 +42,8 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:?set OLLAMA_URL in .env}
       # The phone opens the review page and loads photos from here (through Caddy)
       REVIEW_PUBLIC_URL: https://${PUBLIC_HOST:?set PUBLIC_HOST in .env}:8080
-      # Log timestamps in local time. Only the logs: stored times are UTC either way
-      TZ: Europe/Helsinki
+      # Home timezone: photo times are read in it, logs and pages show it. Stored times are UTC
+      TZ: ${HOME_TIMEZONE:?set HOME_TIMEZONE in .env}
     networks: [default, immich]
     # Tailscale's resolver, so "gpu-host" resolves inside the container like it does
     # on the VM. Service names (db) and public names still work through it.
@@ -70,10 +70,12 @@ services:
       POSTGRES_HOST: db
       REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?set REVIEW_DB_PASSWORD in .env}
       IMMICH_URL: http://immich-server:2283
-      IMMICH_API_KEY: ${IMMICH_API_KEY:?set IMMICH_API_KEY in .env}
+      # Empty on a first install until the key is made in Immich (the review page then
+      # restarts with a message saying so); compose itself mustn't refuse to start
+      IMMICH_API_KEY: ${IMMICH_API_KEY:-}
       # For the phone notification buttons (Home Assistant sends it); empty = API off
       REVIEW_API_TOKEN: ${REVIEW_API_TOKEN:-}
-      TZ: Europe/Helsinki
+      TZ: ${HOME_TIMEZONE:?set HOME_TIMEZONE in .env}
     networks: [default, immich]
     # No published port: Caddy (../caddy) serves it at https://$PUBLIC_HOST:8080
     logging:

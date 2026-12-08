@@ -227,6 +227,9 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
       address). UI edits aren't saved back
     - Host names and addresses are settings: `DEPLOY_HOST`, `PUBLIC_HOST`, `OLLAMA_URL`,
       `HA_URL`, `HA_NOTIFY_SERVICE` in worker/.env, the first two also in caddy/.env
+    - `./setup.sh` creates or completes the three .env files: generates the internal
+      passwords and tokens, asks for the rest, never changes a value that's set. The home
+      timezone is a setting too (`HOME_TIMEZONE`, also Immich's `TZ`)
     - Settings and secrets in `worker/.env` (never committed, see `.env.example`)
     - Logs: `docker compose logs worker` (or `review`, `grafana`) in /srv/weight
 - `caddy/` → /srv/caddy (`./deploy.sh` validates the Caddyfile first): HTTPS for everything

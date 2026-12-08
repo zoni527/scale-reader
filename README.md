@@ -63,6 +63,7 @@ a larger gemma also 34/34 at half the speed, qwen 30/34, and classic seven-segme
 
 | folder | what |
 |---|---|
+| `setup.sh` | creates the settings files: generates secrets, asks for the rest |
 | `worker/` | the pipeline: worker loop, review page, Postgres, Grafana (one Docker Compose stack) |
 | `caddy/` | HTTPS for everything with Tailscale certificates |
 | `immich/` | Immich's Compose file |
@@ -88,17 +89,31 @@ Caddy, Docker Compose, Tailscale, Home Assistant, Proxmox.
 
 ## Running it
 
-Everything runs on one VM reached over Tailscale; the vision model runs on another
-machine with a GPU. All addresses, host names and secrets live in two `.env` files,
-which are never committed:
+You need a VM with Docker and Tailscale (`infra/create_vm.sh` makes one on Proxmox),
+Ollama with `gemma4:26b` on a machine with a GPU, reachable over Tailscale, and
+optionally Home Assistant with its phone app.
 
 ```sh
-cp worker/.env.example worker/.env   # VM's SSH and tailnet names, Ollama URL, Immich key,
-                                     # passwords, Home Assistant token and phone
-cp caddy/.env.example caddy/.env     # the same two VM names
-./worker/deploy.sh --env             # copy to the VM, generate the dashboard, start the stack
-./caddy/deploy.sh                    # HTTPS in front of Immich, Grafana and the review page
+./setup.sh                    # creates worker/.env, caddy/.env and immich/.env
 ```
 
-See `docs/development-log.md` for the full setup, including the Immich API key permissions, and
-`homeassistant/weight_review.yaml` for the Home Assistant side.
+It generates every internal password and token, asks for what only you know (the VM's
+names, timezone, Ollama address, Immich API key, Home Assistant details) and prints the
+next steps. It never changes a value that's already set, so run it again whenever
+something is missing; `--no-prompt` skips the questions. The `.env` files stay out of git.
+
+First install, in this order:
+
+1. **Immich:** copy `immich/docker-compose.yml` and `immich/.env` to `/srv/immich` on the
+   VM and run `docker compose up -d` there.
+2. **Worker stack:** `./worker/deploy.sh --env`. Until the Immich API key exists, the
+   worker and review page restart with a message saying so.
+3. **HTTPS:** `./caddy/deploy.sh`. Immich is now at `https://<vm tailnet name>`.
+4. **API key:** create one in Immich (Account Settings → API Keys) with `asset.read`,
+   `asset.download`, `asset.update` and `asset.view`, enter it with `./setup.sh`, then
+   `./worker/deploy.sh --env` again.
+5. **Phone:** point the Immich app at the same address and back up a "Weight" album.
+   For notifications, add `homeassistant/weight_review.yaml`'s parts to Home Assistant.
+
+Grafana is at `https://<vm tailnet name>:3000` (user `admin`, password in `worker/.env`),
+the review page at `:8080`. After a code change, `./worker/deploy.sh` is enough.

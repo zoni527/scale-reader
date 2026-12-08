@@ -20,9 +20,9 @@ if not IMMICH_URL or not API_KEY:
 session = requests.Session()
 session.headers.update({"x-api-key": API_KEY, "Accept": "application/json"})
 
-# Where the scale is. Used for photos whose EXIF has no timezone (all of them,
-# with Open Camera on the phone)
-HOME_ZONE = ZoneInfo("Europe/Helsinki")
+# Where the scale is (HOME_TIMEZONE in .env; in the containers also TZ). Used for
+# photos whose EXIF has no timezone (all of them, with Open Camera on the phone)
+HOME_ZONE = ZoneInfo(os.environ.get("HOME_TIMEZONE") or os.environ.get("TZ") or "UTC")
 
 
 # Every image still on the timeline, page by page.

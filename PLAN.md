@@ -4,12 +4,15 @@
 - Immich is initially only for weight photos, maybe later a secondary backup next to Google Photos
 - Start with a manual "Weight" album, upgrade to automatic detection later
 - Hosting: new VM for Immich + worker (option B), Jellyfin VM (media-vm) stays separate
-- Inference: fallback order gpu-host (WSL) → ssocr on CPU in the worker VM
-  (GTX 970 dropped 2026-12-04: no vision model fits, see step 4)
+- Inference: gemma4:26b on gpu-host (WSL) Ollama only, no fallback backend (decided 2026-12-08).
+  Photos wait in the queue while gpu-host is off
+  (GTX 970 dropped 2026-12-04: no vision model fits; ssocr dropped 2026-12-08: see spike stage 4)
 - Scale display shows only the weight
 - Storage: Postgres (own instance, not Immich's), graphs in Grafana (container in worker VM to start)
 - Processed photos are archived in Immich, not deleted
-- Fixing misreads is a stretch goal
+- Fixing misreads: a way to correct or reject a reading by hand (from Grafana or some other
+  way) is the safety net, instead of a second model checking every reading (decided 2026-12-08,
+  holds as long as gemma's accuracy stays high)
 
 # Sequence of operations
 1. Take photo of the scale's display with the phone
@@ -38,13 +41,12 @@
     - Worker polls the Immich API on a timer for assets newer than its checkpoint
         - Survives proxmox/gpu-host downtime, catches up on its own
 4. Read weight and datetime
-    - Weight: try backends in order, recording which one produced the reading
-        1. gpu-host (WSL) Ollama (RTX 3090), checked with a short-timeout request
+    - Weight: one backend, its model name recorded with each reading
+        - gpu-host (WSL) Ollama (RTX 3090), checked with a short-timeout request
             - Reached over the tailnet (gpu-host is a tailnet node)
             - Ollama must listen beyond localhost (`OLLAMA_HOST=0.0.0.0` or the tailnet IP)
             - Worker VM runs Tailscale itself, like nas and media-vm
-        2. ssocr (seven-segment OCR) on CPU in the worker VM
-            - Tuned once for this scale's display, might be good enough as the main backend
+        - Dropped (2026-12-08): ssocr (seven-segment OCR) on CPU in the worker VM, see spike stage 4
         - Dropped (2026-12-04): Ollama on the GTX 970 in media-vm (4 GB VRAM)
             - Shares the GPU with Jellyfin inside the VM
             - Maxwell (compute 5.2) checked 2026-12-04 with Ollama 0.40.21: the CUDA 13 runner skips
@@ -58,7 +60,7 @@
             - Conclusion (2026-12-04): no usable vision model on the 970 with Ollama
             - Could come back with a bigger GPU in proxmox, or a vision model on CPU on proxmox
               (4 cores, minutes per photo would still be fine for this pipeline)
-    - Fall back from gpu-host only after the photo has been pending for N hours (e.g. 6)
+    - No fallback: a photo stays pending until gpu-host answers (the queue catches up)
     - Datetime: from EXIF (Immich asset metadata), not OCR
         - Open Camera on the phone writes no timezone offset (Immich `exifInfo.timeZone` is null), so
           Immich treats the wall-clock time as UTC: `localDateTime`, `fileCreatedAt` and
@@ -85,7 +87,7 @@
             - None in the last 7 days → last accepted reading, Δt from it
             - First reading ever: only the absolute range applies (or always ask approval to seed)
         - Photos within ~10 minutes count as one weigh-in, and must agree within ~0.3 kg
-        - Backend unsure, or two backends disagree
+        - Model answers NONE (unreadable)
     - Doubtful readings
         - Saved, but drawn in Grafana as separate points, not part of the line
         - Home Assistant phone notification with Approve / Reject buttons (actionable notification)
@@ -146,18 +148,35 @@
               gemma4:26b once ran 298 s on a blurry photo and answered nothing
             - Unload each model before the next (`keep_alive: 0`): with 26b still loaded, 31b
               spilled to the CPU and ran 5× slower
-            - Decision candidate: gemma4:26b as the main model. Two models agreeing (26b + 31b)
-              could replace a doubtful status, at ~3 s per photo
-    4. Backend: ssocr (crop + tune to this scale's display)
-    5. Comparison: correct / wrong / unreadable and time per backend
+            - Decided (2026-12-08): gemma4:26b as the only model. No second model checking
+              readings: correcting a reading by hand is enough while accuracy stays high
+    4. Backend: ssocr (crop + tune to this scale's display), tested and dropped 2026-12-08
+        - Drafts kept as evidence: `find_display.py` (finds and straightens the display with OpenCV),
+          `read_ssocr.py` (cleans the crop, runs ssocr, scores against truth.csv). Settings are
+          hard-coded in both, ssocr itself has no config file
+        - Finding the display: the LCD is slightly green (Lab a* −11..−1), skin and floor are
+          red-orange (≥ +6), socks neutral (+2..+3). Colour gate + local (adaptive) threshold +
+          rectangle shape found it in 21/34 photos. A single global brightness threshold failed
+          (uneven light merges the LCD with the scale's grey plastic)
+        - Reading: each LCD segment is its own blob and the digits are slanted, so the crop is
+          cleaned, de-slanted and the decimal point re-added before ssocr (always one decimal)
+        - Result: 7/32 correct, 6 wrong, rest unreadable. Wrong ones: dropped leading 1 (`60.1`
+          for 109.2), 8 read as 0 (`100.0` for 108.0), and `68.8` for a blank display
+        - Estimate to improve: 1–2 days for maybe 75–90%, the display finder being most of the
+          work. Even then not a main-backend candidate: gemma is 34/34 on the same photos, and
+          hand-tuned thresholds break silently on new lighting, angles or a new phone.
+          Would only make sense with a fixed phone mount (same framing every time)
+        - Not worth it as a fallback either: latency of hours to days is fine, so the queue
+          simply waits for gpu-host
+    5. ~~Comparison~~: covered by stages 3 and 4, nothing left to compare
 
-# Status (2026-12-07)
+# Status (2026-12-08)
 - Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
-  (Open Camera saves there), spike stages 1–3 work (also from laptop, own API key)
+  (Open Camera saves there), spike finished: gemma4:26b on gpu-host chosen, ssocr dropped
 - Test set: 34 photos over 5 days (106.9–120.5 kg incl. clothed/backpack, 2 blank displays)
     - Still thin on: dim light, strong glare, different people / far-off weights, more blank
       or mid-measurement (blinking) displays
-- Next: spike stage 4 (ssocr), then decide whether ssocr is needed at all as a fallback
+- Next: the real worker (poll Immich → gemma4:26b → plausibility check → Postgres), then Grafana
 - immich-vm setup leftovers to confirm: account password, Immich's own DB dumps
   (Administration → Settings → Backup)
     - Confirmed 2026-12-04: Tailscale, guest agent (in the VM + `qm agent 104 ping`),
@@ -180,7 +199,7 @@
 
 ## Future: meal photo tracking
 - Reusable as is: phone → Immich sync, polling worker and its queue,
-  gpu-host → CPU fallback order, Postgres, Grafana
+  gpu-host Ollama, Postgres, Grafana
     - Meals would mostly be another filter, another "read the photo" step and another table
 - Harder:
     - Detection: meal photos vary far more than one scale display, so a "Meals" album or
@@ -190,6 +209,7 @@
     - Data: less structured output (meal description, food items, estimated amount),
       needs its own table design
 
-## Stretch: fixing misreads
+## Fixing misreads (the safety net, see Decisions)
 - Review doubtful readings and correct or reject them
+- Also correct any reading by hand, e.g. from Grafana or some other simple way
 - Needs the original photo, which affects archive vs delete

@@ -1,0 +1,5 @@
+# Project environment created by uv
+.venv/
+
+# Secrets (also covered by the repo root .gitignore)
+.env

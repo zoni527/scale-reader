@@ -1,0 +1,31 @@
+# Weight worker stack. Step 1: only its own Postgres (Immich's Postgres stays Immich's).
+# The worker and Grafana join this file in later steps.
+#
+# Run from this folder: docker compose up -d
+# Same file on gpu-host (development) and immich-vm (for real).
+
+name: weight
+
+services:
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: weight
+      POSTGRES_USER: weight
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # Postgres 18+ keeps its data under /var/lib/postgresql/<version>/,
+      # so the volume is mounted one level up (survives major upgrades)
+      - db-data:/var/lib/postgresql
+    ports:
+      # Only reachable from this machine, for the worker while it runs outside Docker
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "weight", "-d", "weight"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db-data:

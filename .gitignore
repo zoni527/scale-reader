@@ -1,0 +1,15 @@
+# Secrets: every .env in the repo (worker, spike, immich)
+.env
+.secrets
+
+# Python
+.venv/
+__pycache__/
+
+# Spike photos and true weights: health data, never commit
+spike/data/
+
+# Personal notes
+resume.txt
+
+*.swp

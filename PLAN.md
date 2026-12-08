@@ -10,9 +10,12 @@
 - Scale display shows only the weight
 - Storage: Postgres (own instance, not Immich's), graphs in Grafana (container in worker VM to start)
 - Processed photos are archived in Immich, not deleted
-- Fixing misreads: a way to correct or reject a reading by hand (from Grafana or some other
-  way) is the safety net, instead of a second model checking every reading (decided 2026-12-08,
-  holds as long as gemma's accuracy stays high)
+- Fixing misreads: correcting or rejecting a reading by hand is the safety net, instead of a
+  second model checking every reading (decided 2026-12-08, holds as long as gemma's accuracy
+  stays high). Done with a small review page, not Grafana: Grafana's database user only reads
+- One photo per weigh-in in real tracking (the spike's bursts were on purpose, for variety)
+- Access: HTTPS through Caddy with Tailscale's certificate, one port per service instead of
+  sub-paths (Immich can't run under one, and new services shouldn't need special setup)
 
 # Sequence of operations
 1. Take photo of the scale's display with the phone
@@ -32,18 +35,29 @@
         - Backed up by the "Nightly to PBS" job: add 104 to it when the VM exists
         - If originals move to nas later, they need their own restic backup (Syncthing is not a backup)
     - Immich app backs up only the "Weight" phone album for now
-    - Phone → Immich over Tailscale
+    - Phone → Immich over Tailscale, app server address https://immich-vm.example.ts.net
 3. Detect scale photos
     - Now: every synced asset is a candidate (only the Weight album is backed up)
     - Later (when Immich backs up everything): swappable filter step
         1. Asset is in the Weight album, or
         2. Immich CLIP smart search ("digital scale display") above a threshold
-    - Worker polls the Immich API on a timer for assets newer than its checkpoint
-        - Survives proxmox/gpu-host downtime, catches up on its own
+    - Worker polls the Immich API every 10 minutes (`discover.py`)
+        - Lists only photos still on the timeline: read photos get archived, so the timeline
+          itself is the checkpoint, no separate "last seen" bookmark
+        - New photos become `pending` rows: the `readings` table is the queue, so the worker
+          survives proxmox/gpu-host downtime and catches up on its own
+        - `is_scale_photo()` is the swappable filter (always true for now)
+        - Optional `TRACKING_START` (local date) ignores older photos. Not set: the spike's
+          test photos are the first real data (decided 2026-12-08)
 4. Read weight and datetime
     - Weight: one backend, its model name recorded with each reading
-        - gpu-host (WSL) Ollama (RTX 3090), checked with a short-timeout request
-            - Reached over the tailnet (gpu-host is a tailnet node)
+        - gpu-host (WSL) Ollama (RTX 3090), checked with a short-timeout request (`read.py`)
+            - Only contacted when photos are waiting; same settings as the spike (1024 px,
+              prompt with NONE, `think: false`, `num_predict: 16`, temperature 0)
+            - A failed read counts an attempt; after 5 the photo becomes doubtful. gpu-host
+              going away mid-run doesn't count, the rest just waits
+            - Reached over the tailnet at its full name, gpu-host.example.ts.net (the worker
+              container uses Tailscale's resolver 100.100.100.100 for that)
             - Ollama must listen beyond localhost (`OLLAMA_HOST=0.0.0.0` or the tailnet IP)
             - Worker VM runs Tailscale itself, like nas and media-vm
         - Dropped (2026-12-08): ssocr (seven-segment OCR) on CPU in the worker VM, see spike stage 4
@@ -70,11 +84,19 @@
           with zoneinfo (handles DST). If `exifInfo.timeZone` is ever set, use that zone instead
         - Not `fileModifiedAt`: it is real UTC today, but changes if the file is ever edited
 5. Save weight reading to database
-    - Postgres, own container in the worker VM (Immich's Postgres stays Immich's)
-    - Each reading stores: asset id, measured_at (UTC), weight, backend/model, status
-        - Status (e.g. accepted / doubtful) from day one, even before there is a review step,
-          so fixing misreads can be added later without changing the schema
-    - Plausibility check before accepting; a failed check gives status `doubtful`
+    - Postgres 19, own container in the worker VM (Immich's Postgres stays Immich's)
+    - One row per photo in `readings` (`schema.sql`): asset id, taken_at (UTC), status, reason,
+      weight_kg (model), corrected_kg (by hand), model, raw_answer, attempts/last_error,
+      archived_at, review_note, reviewed_at
+        - Status: `pending` (waiting to be read, or read but not checked) → `accepted` /
+          `doubtful`; a human can also set `rejected`
+        - Graph and reference use `coalesce(corrected_kg, weight_kg)`: the model's answer is
+          kept, so how often gemma is wrong stays measurable
+        - Weigh-ins are not stored as groups: one photo per weigh-in now, and grouping by time
+          can be a view if ever needed
+    - Plausibility check before accepting; a failed check gives status `doubtful` (`check.py`)
+        - Checked strictly in the order photos were taken, never past an unread earlier photo.
+          Later photos aren't re-checked when an earlier one is corrected or arrives late
         - Absolute range, e.g. 40–200 kg
         - Allowed change grows with the time since the reference reading:
           `allowed_change(Δt) = min(a + b · Δt_days, cap)`
@@ -85,16 +107,25 @@
             - a, b and cap live in the worker's config, tune after a month of real data
         - Reference: median of accepted readings from the last 7 days, Δt from the newest of them
             - None in the last 7 days → last accepted reading, Δt from it
-            - First reading ever: only the absolute range applies (or always ask approval to seed)
+            - First reading ever: only the absolute range applies (decided 2026-12-08)
         - Photos within ~10 minutes count as one weigh-in, and must agree within ~0.3 kg
         - Model answers NONE (unreadable)
+        - All numbers are settings in .env (`CHECK_*`), compared as exact decimals
+        - Morning and evening readings differ by up to ~2 kg (food, drink, clothes): evening
+          photos may be flagged now and then. Raise `CHECK_A_KG` if it happens often
     - Doubtful readings
-        - Saved, but drawn in Grafana as separate points, not part of the line
-        - Home Assistant phone notification with Approve / Reject buttons (actionable notification)
-            - Button press → HA automation → MQTT message → worker sets status accepted / rejected
-            - Notification includes the reading, the reference value and a link to the photo in Immich
+        - Saved, drawn in Grafana as yellow points, not part of the line
+        - Review page (https://immich-vm.example.ts.net:8080, `review.py`): photo, what was read,
+          why it was flagged; Accept / Correct to [kg] / Reject with an optional note. Works for
+          accepted readings too ("Last 14 days" list)
+        - Still to do: Home Assistant phone notification with Approve / Reject buttons
+            - Button press → HA automation → MQTT message (or a call to the review page)
+              → status accepted / rejected
+            - Notification includes the reading, the reference value and a link to the review page
 6. Archive image
-    - Archive in Immich (hidden from timeline, kept for fixing misreads)
+    - Archive in Immich (hidden from timeline, kept for fixing misreads) (`archive.py`)
+        - Only accepted and rejected photos. Doubtful ones stay on the timeline until decided,
+          so the timeline doubles as the "needs a look" list
     - Originals kept indefinitely (decided): about 1 photo a day is only ~1–2 GB a year on the VM disk
         - If space ever matters: worker stores a small cropped copy of the display next to the reading,
           then originals can be deleted
@@ -170,20 +201,51 @@
           simply waits for gpu-host
     5. ~~Comparison~~: covered by stages 3 and 4, nothing left to compare
 
+# Built (2026-12-08)
+Everything runs on immich-vm in Docker. Code and config in this folder, deployed with rsync scripts.
+
+- `worker/` → /srv/weight (`./deploy.sh`, `--env` also copies .env)
+    - `worker`: the loop, every 10 min: discover → read → check → archive (`worker.py`)
+    - `db`: Postgres 19, data in a Docker volume, only reachable from immich-vm (127.0.0.1:5432)
+    - `review`: review page, same image, own database user `reviewer` that may only change
+      status, corrected_kg, review_note and reviewed_at; refuses form posts from other sites
+    - `grafana`: Grafana 13, database user `grafana` that may only read. Data source and the
+      Weight dashboard come from files in git: edit `grafana/make_dashboard.py`, regenerate
+      `grafana/dashboards/weight.json`, deploy. UI edits aren't saved back
+    - Settings and secrets in `worker/.env` (never committed, see `.env.example`)
+    - Logs: `docker compose logs worker` (or `review`, `grafana`) in /srv/weight
+- `caddy/` → /srv/caddy (`./deploy.sh` validates the Caddyfile first): HTTPS for everything
+    - https://immich-vm.example.ts.net          Immich (also the phone app's address)
+    - https://immich-vm.example.ts.net:3000     Grafana (user admin, password in worker/.env)
+    - https://immich-vm.example.ts.net:8080     review page
+    - No app publishes its own port: Caddy joins the immich and weight Docker networks
+- `immich/` → /srv/immich (copied by hand with sudo, root-owned folder)
+- Immich API key for the worker: asset.read, asset.download, asset.update (archive),
+  asset.view (previews on the review page). The spike keeps its own read-only key
+- Backups: the whole VM, nightly to PBS (includes both Postgres volumes)
+- Checked end to end 2026-12-08: phone photo 11:35:25 → read 109.2 → accepted → archived by 11:36
+
 # Status (2026-12-08)
-- Done: immich-vm (VM 104) running Immich v3.4.2 in /srv/immich, phone backs up DCIM/Weight
-  (Open Camera saves there), spike finished: gemma4:26b on gpu-host chosen, ssocr dropped
-- Test set: 34 photos over 5 days (106.9–120.5 kg incl. clothed/backpack, 2 blank displays)
-    - Still thin on: dim light, strong glare, different people / far-off weights, more blank
-      or mid-measurement (blinking) displays
-- Next: the real worker (poll Immich → gemma4:26b → plausibility check → Postgres), then Grafana
+- Real tracking running. 36 readings so far (the spike's photos + new ones), 9 reviewed by hand,
+  nothing waiting for a look
+- Spike finished: gemma4:26b 35/35 on the test set, ssocr dropped
 - immich-vm setup leftovers to confirm: account password, Immich's own DB dumps
   (Administration → Settings → Backup)
     - Confirmed 2026-12-04: Tailscale, guest agent (in the VM + `qm agent 104 ping`),
       real DB password, no ML container, in "Nightly to PBS" with nightly backups on PBS-Storage
 
 # Still open
-- (nothing at the moment)
+- Home Assistant Approve / Reject notification for doubtful readings (step 5)
+- Tune the plausibility settings after a month of real data
+- Grafana trend from comparable readings (e.g. first reading of each morning) once there are
+  evening photos too; for now the 7-day average over all accepted readings
+- Small leftovers
+    - immich-vm still has the placeholder search domain home.example: `qm cloudinit update 104` on
+      proxmox, then restart immich-vm (the worker uses full tailnet names, so it isn't affected)
+    - /srv/immich/.env (Immich's DB password) is readable by every user on immich-vm:
+      `sudo chown user /srv/immich/.env && chmod 600 /srv/immich/.env`
+    - gpu-host still has the stopped development Postgres and its volume: remove with
+      `docker compose down -v` in worker/ once it's not needed as a backup
 
 # Other possible functionality
 
@@ -191,11 +253,8 @@
 - CLI server?
 
 ## Web UI
-- Grafana with a Postgres data source
-    - Weight line graph, Grafana's time picker for periods
-    - Container in the worker VM to start
-        - Data source and dashboards provisioned from files kept in git, data in a named volume
-        - Moving to its own VM later = copy compose file + volume, point data source at Postgres over the tailnet
+- Grafana and the review page are built (see Built). Moving Grafana to its own VM later = copy
+  its compose service + volume, point the data source at Postgres over the tailnet
 
 ## Future: meal photo tracking
 - Reusable as is: phone → Immich sync, polling worker and its queue,
@@ -210,6 +269,5 @@
       needs its own table design
 
 ## Fixing misreads (the safety net, see Decisions)
-- Review doubtful readings and correct or reject them
-- Also correct any reading by hand, e.g. from Grafana or some other simple way
-- Needs the original photo, which affects archive vs delete
+- Built: the review page (see Built). Needs the original photo, which is why photos are
+  archived, not deleted

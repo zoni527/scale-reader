@@ -5,6 +5,7 @@
     check     read photos -> 'accepted' / 'doubtful'    (check.py)
     archive   settled photos -> Immich archive          (archive.py)
     notify    doubtful readings -> phone, via HA        (notify.py)
+              decided readings -> notification removed
 
 Each round is safe to repeat and to interrupt: everything it has done is in the
 database, so a restart carries on where it stopped.
@@ -43,12 +44,13 @@ def one_round() -> None:
         checked = check.check_read(conn)
         archived = archive.archive_settled(conn)
         notified = notify.notify_doubtful(conn)
+        cleared = notify.clear_decided(conn)
         pending = conn.execute(
             "select count(*) from readings where status = 'pending'"
         ).fetchone()[0]
-    if new or done or checked or archived or notified:
-        log.info("new %d, read %d, checked %d, archived %d, notified %d, still pending %d",
-                 len(new), done, checked, archived, notified, pending)
+    if new or done or checked or archived or notified or cleared:
+        log.info("new %d, read %d, checked %d, archived %d, notified %d, cleared %d,"
+                 " still pending %d", len(new), done, checked, archived, notified, cleared, pending)
 
 
 def main() -> None:

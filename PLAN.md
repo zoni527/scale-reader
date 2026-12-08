@@ -126,6 +126,7 @@
               bearer token) → status accepted / rejected, note "from phone notification"
             - The API only changes readings that are still doubtful (409 otherwise), so an old
               notification can't undo a decision made on the page; HA then says it wasn't saved
+            - Decided on the review page instead: the worker removes the notification next round
             - HA config on ha-host (secrets.yaml, configuration.yaml, automations.yaml): copy in
               `homeassistant/weight_review.yaml`
 6. Archive image
@@ -246,13 +247,11 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
 - Tune the plausibility settings after a month of real data
 - Grafana trend from comparable readings (e.g. first reading of each morning) once there are
   evening photos too; for now the 7-day average over all accepted readings
-- Small leftovers
+- Small leftovers (dev database on gpu-host removed 2026-12-08)
     - immich-vm still has the placeholder search domain home.example: `qm cloudinit update 104` on
       proxmox, then restart immich-vm (the worker uses full tailnet names, so it isn't affected)
     - /srv/immich/.env (Immich's DB password) is readable by every user on immich-vm:
       `sudo chown user /srv/immich/.env && chmod 600 /srv/immich/.env`
-    - gpu-host still has the stopped development Postgres and its volume: remove with
-      `docker compose down -v` in worker/ once it's not needed as a backup
 
 # Other possible functionality
 

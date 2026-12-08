@@ -44,6 +44,8 @@ alter table readings add column if not exists reviewed_at timestamptz;
 
 -- Added in step 9: when the phone notification for a doubtful reading was sent
 alter table readings add column if not exists notified_at timestamptz;
+-- ...and when it was removed from the phone again, once the reading was decided
+alter table readings add column if not exists notification_cleared_at timestamptz;
 
 -- The two questions the worker keeps asking: "what is still pending?" and
 -- "what was accepted lately?" (the plausibility check's reference)

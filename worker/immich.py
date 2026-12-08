@@ -48,6 +48,13 @@ def list_timeline_images() -> Iterator[dict]:
         page = result["nextPage"]  # a string like "2", or None on the last page
 
 
+# The photo exactly as the phone uploaded it (a few MB)
+def download_original(asset_id: str) -> bytes:
+    response = session.get(f"{IMMICH_URL}/api/assets/{asset_id}/original", timeout=60)
+    response.raise_for_status()
+    return response.content
+
+
 # When the photo was taken, in real UTC (same as the spike, see PLAN.md step 4).
 # Immich's localDateTime is the wall-clock time on the phone, but ends in a
 # misleading "Z". Drop the Z, say which zone that wall-clock time was in, and

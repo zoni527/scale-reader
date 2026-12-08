@@ -36,14 +36,13 @@ services:
     environment:
       # These win over .env, which keeps the values for running with uv on gpu-host
       POSTGRES_HOST: db
-      # Immich runs on the same VM, reached through the host (see extra_hosts)
-      IMMICH_URL: http://host.docker.internal:2283
+      # Immich on the same VM, reached by name on Immich's own Docker network
+      IMMICH_URL: http://immich-server:2283
       # Full tailnet name: works whatever search domains the VM has
       OLLAMA_URL: http://gpu-host.example.ts.net:11434
       # Log timestamps in local time. Only the logs: stored times are UTC either way
       TZ: Europe/Helsinki
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    networks: [default, immich]
     # Tailscale's resolver, so "gpu-host" resolves inside the container like it does
     # on the VM. Service names (db) and public names still work through it.
     dns:
@@ -68,11 +67,10 @@ services:
     environment:
       POSTGRES_HOST: db
       REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?set REVIEW_DB_PASSWORD in .env}
-      IMMICH_URL: http://host.docker.internal:2283
+      IMMICH_URL: http://immich-server:2283
       IMMICH_API_KEY: ${IMMICH_API_KEY:?set IMMICH_API_KEY in .env}
       TZ: Europe/Helsinki
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    networks: [default, immich]
     # No published port: Caddy (../caddy) serves it at https://immich-vm.example.ts.net:8080
     logging:
       driver: json-file
@@ -109,6 +107,13 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+networks:
+  # Immich's stack network: the worker and review page reach Immich on it, without
+  # Immich publishing a port (only Caddy faces the tailnet)
+  immich:
+    name: immich_default
+    external: true
 
 volumes:
   db-data:

@@ -22,8 +22,8 @@ services:
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
-    ports:
-      - '2283:2283'
+    # No published port: Caddy (../caddy) serves Immich at https://immich-vm.example.ts.net,
+    # and the weight worker reaches it on this stack's network (immich_default)
     depends_on:
       - redis
       - database

@@ -150,14 +150,11 @@ public=$(get PUBLIC_HOST "$WORKER"); public=${public:-<vm tailnet name>}
 cat <<EOF
 
 Next steps, first install (details in README.md):
-  1. Immich:  ssh $host 'sudo mkdir -p /srv/immich && sudo chown \$(id -un) /srv/immich'
-              scp immich/docker-compose.yml immich/.env $host:/srv/immich/
-              ssh $host 'cd /srv/immich && docker compose up -d'
-  2. Worker:  ./worker/deploy.sh --env   (the worker and review page restart until step 4)
-  3. HTTPS:   ./caddy/deploy.sh
-  4. API key: in Immich at https://$public, Account Settings → API Keys, with asset.read,
+  1. Deploy:  ./deploy.sh --env   (Immich, worker stack, Caddy, on $host; the worker and
+              review page restart until step 2 is done)
+  2. API key: in Immich at https://$public, Account Settings → API Keys, with asset.read,
               asset.download, asset.update and asset.view. Enter it with ./setup.sh,
-              then ./worker/deploy.sh --env
+              then ./deploy.sh --env again
   Grafana:    https://$public:3000, user admin, password GRAFANA_ADMIN_PASSWORD in $WORKER
 EOF
 if [ -n "$(get HA_URL "$WORKER")" ]; then

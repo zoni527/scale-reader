@@ -237,7 +237,9 @@ Everything runs on immich-vm in Docker. Code and config in this folder, deployed
     - https://immich-vm.example.ts.net:3000     Grafana (user admin, password in worker/.env)
     - https://immich-vm.example.ts.net:8080     review page
     - No app publishes its own port: Caddy joins the immich and weight Docker networks
-- `immich/` → /srv/immich (copied by hand with sudo, root-owned folder)
+- `immich/` → /srv/immich (`./deploy.sh`: only docker-compose.yml and .env; the library and
+  database folders next to them are never touched)
+- `./deploy.sh` at the root runs all three in order: Immich, worker stack, Caddy
 - Immich API key for the worker: asset.read, asset.download, asset.update (archive),
   asset.view (previews on the review page). The spike keeps its own read-only key
 - Backups: the whole VM, nightly to PBS (includes both Postgres volumes)

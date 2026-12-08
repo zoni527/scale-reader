@@ -64,6 +64,7 @@ a larger gemma also 34/34 at half the speed, qwen 30/34, and classic seven-segme
 | folder | what |
 |---|---|
 | `setup.sh` | creates the settings files: generates secrets, asks for the rest |
+| `deploy.sh` | deploys everything to the VM (Immich, worker stack, Caddy) |
 | `worker/` | the pipeline: worker loop, review page, Postgres, Grafana (one Docker Compose stack) |
 | `caddy/` | HTTPS for everything with Tailscale certificates |
 | `immich/` | Immich's Compose file |
@@ -108,18 +109,21 @@ names, timezone, Ollama address, Immich API key, Home Assistant details) and pri
 next steps. It never changes a value that's already set, so run it again whenever
 something is missing; `--no-prompt` skips the questions. The `.env` files stay out of git.
 
-First install, in this order:
+First install:
 
-1. **Immich:** copy `immich/docker-compose.yml` and `immich/.env` to `/srv/immich` on the
-   VM and run `docker compose up -d` there.
-2. **Worker stack:** `./worker/deploy.sh --env`. Until the Immich API key exists, the
-   worker and review page restart with a message saying so.
-3. **HTTPS:** `./caddy/deploy.sh`. Immich is now at `https://<vm tailnet name>`.
-4. **API key:** create one in Immich (Account Settings → API Keys) with `asset.read`,
+1. **Deploy:** `./deploy.sh --env` starts Immich, the worker stack and Caddy on the VM, in
+   that order. Immich is then at `https://<vm tailnet name>`. Until the Immich API key
+   exists, the worker and review page restart with a message saying so.
+2. **API key:** create one in Immich (Account Settings → API Keys) with `asset.read`,
    `asset.download`, `asset.update` and `asset.view`, enter it with `./setup.sh`, then
-   `./worker/deploy.sh --env` again.
-5. **Phone:** point the Immich app at the same address and back up a "Weight" album.
+   run `./deploy.sh --env` again.
+3. **Phone:** point the Immich app at the same address and back up a "Weight" album.
    For notifications, add `homeassistant/weight_review.yaml`'s parts to Home Assistant.
 
 Grafana is at `https://<vm tailnet name>:3000` (user `admin`, password in `worker/.env`),
-the review page at `:8080`. After a code change, `./worker/deploy.sh` is enough.
+the review page at `:8080`.
+
+Afterwards, `./deploy.sh` brings the VM up to date with the repo: it copies only what
+changed and restarts only what needs it (`--env` also copies `worker/.env`). Each part
+also has its own `deploy.sh`. Change things in the repo and deploy, not on the VM: the
+next deploy overwrites edits made there.
